@@ -11,6 +11,8 @@ pub mod settings_panel;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod startup;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod status;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod virtual_panel;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod visibility;

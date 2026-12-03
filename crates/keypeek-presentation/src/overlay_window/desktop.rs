@@ -165,9 +165,17 @@ impl DesktopOverlayApp {
             .fade_out(true)
             .title_bar(false)
             .show(ctx, |ui| {
-                self.core
+                let overlay = self
+                    .core
                     .overlay_view(keyboard, size, hit_test_enabled)
                     .show(ui);
+                crate::pers::status::draw(
+                    ui,
+                    overlay.rect,
+                    keyboard,
+                    &self.core.settings.active,
+                    size,
+                );
             });
     }
 

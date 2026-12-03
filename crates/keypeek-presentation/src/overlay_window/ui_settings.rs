@@ -192,7 +192,12 @@ impl DesktopOverlayApp {
             .show(ctx, |ui| {
                 self.draw_connection_settings(ui);
                 crate::pers::virtual_panel::draw(ui);
-                crate::pers::settings_panel::draw(ui);
+                let layer_names = self
+                    .connection_mgr
+                    .connected_keyboard()
+                    .map(|keyboard| keyboard.layer_names())
+                    .unwrap_or_default();
+                crate::pers::settings_panel::draw(ui, &layer_names);
 
                 titled_group(ui, "Overlay Appearance", |ui| {
                     egui::Grid::new("appearance_grid")

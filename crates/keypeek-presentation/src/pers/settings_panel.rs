@@ -1,10 +1,11 @@
 //! "KeyPeek-Pers" group of the settings window.
 
 use super::runtime::runtime;
-use super::settings::DisplayMode;
+use super::settings::{DisplayMode, TrackballMode};
 use crate::ui_widgets::titled_group;
 
-pub fn draw(ui: &mut egui::Ui) {
+/// `layer_names` are the connected keyboard's layers; empty when nothing is connected.
+pub fn draw(ui: &mut egui::Ui, layer_names: &[String]) {
     let runtime = runtime();
     let mut settings = runtime.settings();
 
@@ -58,10 +59,42 @@ pub fn draw(ui: &mut egui::Ui) {
         if let Some(error) = runtime.hotkey_error() {
             ui.colored_label(ui.visuals().warn_fg_color, error);
         }
+
+        ui.add_space(6.0);
+        ui.checkbox(&mut settings.show_trackball, "Show trackball mode");
+        if settings.show_trackball && !layer_names.is_empty() {
+            ui.collapsing("Trackball mode per layer", |ui| {
+                egui::Grid::new("pers_trackball_grid")
+                    .num_columns(2)
+                    .spacing([20.0, 6.0])
+                    .show(ui, |ui| {
+                        for (index, name) in layer_names.iter().enumerate().take(32) {
+                            let layer = index as u8;
+                            let mut mode = settings.trackball_mode(layer);
+                            ui.label(if name.is_empty() {
+                                format!("Layer {index}")
+                            } else {
+                                format!("{index}: {name}")
+                            });
+                            egui::ComboBox::from_id_salt(("pers_trackball_mode", index))
+                                .selected_text(mode.to_string())
+                                .show_ui(ui, |ui| {
+                                    for option in TrackballMode::ALL {
+                                        ui.selectable_value(&mut mode, option, option.to_string());
+                                    }
+                                });
+                            settings.set_trackball_mode(layer, mode);
+                            ui.end_row();
+                        }
+                    });
+            });
+        }
     });
 
     runtime.update_settings(|current| {
         current.display_mode = settings.display_mode;
         current.autoconnect = settings.autoconnect;
+        current.show_trackball = settings.show_trackball;
+        current.trackball_modes = settings.trackball_modes.clone();
     });
 }

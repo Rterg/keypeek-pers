@@ -29,6 +29,8 @@ const DEFAULT_CONFIG_DIR: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../../zmk-for-charybdis/config"
 );
+/// Development aid: bitmask of layers that are active right after connecting (e.g. `2` = layer 1).
+pub const INITIAL_LAYERS_ENV: &str = "KEYPEEK_PERS_VIRTUAL_LAYERS";
 const LAYOUT_NAME: &str = "Charybdis 4x6";
 pub const DRIVER_ID: &str = "virtual";
 
@@ -354,7 +356,16 @@ impl KeyboardProtocol for VirtualProtocol {
 
     fn subscribe_events(&mut self) -> Result<EventSubscription, DeviceError> {
         let (tx, rx) = mpsc::channel();
-        self.state.lock().unwrap().event_tx = Some(tx);
+        {
+            let mut state = self.state.lock().unwrap();
+            state.event_tx = Some(tx);
+            let initial_layers = std::env::var(INITIAL_LAYERS_ENV)
+                .ok()
+                .and_then(|value| value.trim().parse::<u32>().ok());
+            if let Some(mask) = initial_layers {
+                state.set_layers(mask);
+            }
+        }
         *ACTIVE.lock().unwrap() = Some(Arc::clone(&self.state));
         Ok(EventSubscription::new(rx, StopSignal::new()))
     }

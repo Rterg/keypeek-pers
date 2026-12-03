@@ -94,6 +94,13 @@ impl FromStr for TrackballMode {
     }
 }
 
+/// Parses `x,y` into a finite point.
+fn parse_point(value: &str) -> Option<(f32, f32)> {
+    let (x, y) = value.split_once(',')?;
+    let (x, y) = (x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?);
+    (x.is_finite() && y.is_finite()).then_some((x, y))
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PersSettings {
     pub display_mode: DisplayMode,
@@ -101,6 +108,8 @@ pub struct PersSettings {
     /// Layer -> trackball mode. Layers not listed are `Pointer`.
     pub trackball_modes: BTreeMap<u8, TrackballMode>,
     pub show_trackball: bool,
+    /// Center of the trackball indicator in key units from the overlay's top-left corner.
+    pub trackball_position: (f32, f32),
     pub show_ime: bool,
     pub show_battery: bool,
     pub show_modifiers: bool,
@@ -126,6 +135,8 @@ impl Default for PersSettings {
             // Matches `scroll-layers = <1>` of the trackball in the firmware.
             trackball_modes: BTreeMap::from([(1, TrackballMode::Scroll)]),
             show_trackball: true,
+            // Right thumb area of the Charybdis 4x6 layout in the firmware repository.
+            trackball_position: (11.75, 5.25),
             show_ime: true,
             show_battery: true,
             show_modifiers: true,
@@ -170,6 +181,13 @@ impl PersSettings {
             .collect();
         section.set("trackball_modes", modes.join(","));
         section.set("show_trackball", self.show_trackball.to_string());
+        section.set(
+            "trackball_position",
+            format!(
+                "{},{}",
+                self.trackball_position.0, self.trackball_position.1
+            ),
+        );
         section.set("show_ime", self.show_ime.to_string());
         section.set("show_battery", self.show_battery.to_string());
         section.set("show_modifiers", self.show_modifiers.to_string());
@@ -211,6 +229,9 @@ impl PersSettings {
                 .collect();
         }
         parsed(section.get("show_trackball"), &mut s.show_trackball);
+        if let Some(position) = section.get("trackball_position").and_then(parse_point) {
+            s.trackball_position = position;
+        }
         parsed(section.get("show_ime"), &mut s.show_ime);
         parsed(section.get("show_battery"), &mut s.show_battery);
         parsed(section.get("show_modifiers"), &mut s.show_modifiers);
@@ -225,11 +246,7 @@ impl PersSettings {
         } else {
             1.0
         };
-        s.custom_position = section.get("custom_position").and_then(|value| {
-            let (x, y) = value.split_once(',')?;
-            let (x, y) = (x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?);
-            (x.is_finite() && y.is_finite()).then_some((x, y))
-        });
+        s.custom_position = section.get("custom_position").and_then(parse_point);
         s.monitor = section.get("monitor").and_then(|v| v.trim().parse().ok());
         parsed(section.get("autoconnect"), &mut s.autoconnect);
         s.last_device = section
@@ -285,6 +302,7 @@ mod tests {
             display_mode: DisplayMode::Popup,
             toggle_hotkey: "Ctrl+Alt+K".parse().unwrap(),
             show_trackball: false,
+            trackball_position: (10.5, 4.75),
             show_ime: false,
             show_battery: false,
             show_modifiers: false,
