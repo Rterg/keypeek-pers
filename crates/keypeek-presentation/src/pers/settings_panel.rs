@@ -48,6 +48,48 @@ pub fn draw(ui: &mut egui::Ui, layer_names: &[String]) {
                 }
                 ui.end_row();
 
+                ui.label("Opacity");
+                ui.add(
+                    egui::Slider::new(
+                        &mut settings.opacity,
+                        super::settings::PersSettings::MIN_OPACITY..=1.0,
+                    )
+                    .custom_formatter(|value, _| format!("{:.0} %", value * 100.0)),
+                );
+                ui.end_row();
+
+                ui.label("Position");
+                let mut custom = settings.custom_position.is_some();
+                if ui
+                    .checkbox(
+                        &mut custom,
+                        "Custom: drag the overlay while this window is open",
+                    )
+                    .on_hover_text("Unchecked: the overlay follows the Alignment setting above")
+                    .changed()
+                {
+                    settings.custom_position =
+                        custom.then(|| runtime.overlay_position().unwrap_or((40.0, 40.0)));
+                }
+                ui.end_row();
+
+                let monitors = runtime.monitor_names();
+                if monitors.len() > 1 {
+                    ui.label("Monitor");
+                    let selected = settings.monitor.unwrap_or(0).min(monitors.len() - 1);
+                    egui::ComboBox::from_id_salt("pers_monitor")
+                        .width(ui.available_width())
+                        .selected_text(monitors[selected].as_str())
+                        .show_ui(ui, |ui| {
+                            for (index, name) in monitors.iter().enumerate() {
+                                if ui.selectable_label(index == selected, name).clicked() {
+                                    settings.monitor = Some(index);
+                                }
+                            }
+                        });
+                    ui.end_row();
+                }
+
                 ui.label("Startup");
                 ui.checkbox(
                     &mut settings.autoconnect,
@@ -107,6 +149,13 @@ pub fn draw(ui: &mut egui::Ui, layer_names: &[String]) {
     runtime.update_settings(|current| {
         current.display_mode = settings.display_mode;
         current.autoconnect = settings.autoconnect;
+        current.opacity = settings.opacity;
+        // `custom_position` also changes when the overlay is dragged, so only the
+        // on/off switch is taken from this panel.
+        if current.custom_position.is_some() != settings.custom_position.is_some() {
+            current.custom_position = settings.custom_position;
+        }
+        current.monitor = settings.monitor;
         current.show_trackball = settings.show_trackball;
         current.show_ime = settings.show_ime;
         current.show_modifiers = settings.show_modifiers;

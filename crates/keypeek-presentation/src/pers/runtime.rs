@@ -13,6 +13,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 type Callback = Arc<dyn Fn() + Send + Sync>;
 
+/// Overrides the location of `pers.ini`.
+pub const CONFIG_PATH_ENV: &str = "KEYPEEK_PERS_CONFIG";
+
 pub struct PersRuntime {
     settings: Mutex<PersSettings>,
     /// Where settings are persisted; `None` keeps them in memory only (tests).
@@ -35,6 +38,12 @@ pub struct PersRuntime {
     show_modifiers: AtomicBool,
     /// A font with Hangul glyphs was loaded, so "한" can be drawn.
     korean_font: AtomicBool,
+    /// Top-left corner of the overlay as last drawn, in screen points.
+    overlay_position: Mutex<Option<(f32, f32)>>,
+    /// Descriptions of the attached monitors, in the order `PersSettings::monitor` indexes.
+    monitor_names: Mutex<Vec<String>>,
+    /// Copy of `PersSettings::monitor` (`usize::MAX` = none) for the per-frame check.
+    monitor_choice: std::sync::atomic::AtomicUsize,
 }
 
 impl PersRuntime {
@@ -43,6 +52,11 @@ impl PersRuntime {
             show_ime: AtomicBool::new(settings.show_ime),
             show_modifiers: AtomicBool::new(settings.show_modifiers),
             modifier_state: AtomicU8::new(0),
+            overlay_position: Mutex::new(None),
+            monitor_names: Mutex::new(Vec::new()),
+            monitor_choice: std::sync::atomic::AtomicUsize::new(
+                settings.monitor.unwrap_or(usize::MAX),
+            ),
             settings: Mutex::new(settings),
             path,
             overlay_hidden: AtomicBool::new(false),
@@ -74,6 +88,8 @@ impl PersRuntime {
             return;
         }
         self.show_ime.store(snapshot.show_ime, Ordering::Relaxed);
+        self.monitor_choice
+            .store(snapshot.monitor.unwrap_or(usize::MAX), Ordering::Relaxed);
         self.show_modifiers
             .store(snapshot.show_modifiers, Ordering::Relaxed);
         if let Some(path) = &self.path {
@@ -155,6 +171,28 @@ impl PersRuntime {
         self.modifier_state.swap(state.bits(), Ordering::Relaxed) != state.bits()
     }
 
+    pub fn overlay_position(&self) -> Option<(f32, f32)> {
+        *self.overlay_position.lock().unwrap()
+    }
+
+    pub fn set_overlay_position(&self, position: (f32, f32)) {
+        *self.overlay_position.lock().unwrap() = Some(position);
+    }
+
+    pub fn monitor_names(&self) -> Vec<String> {
+        self.monitor_names.lock().unwrap().clone()
+    }
+
+    pub fn set_monitor_names(&self, names: Vec<String>) {
+        *self.monitor_names.lock().unwrap() = names;
+    }
+
+    /// The monitor the overlay should be on; `None` = wherever the window was created.
+    pub fn monitor_choice(&self) -> Option<usize> {
+        let choice = self.monitor_choice.load(Ordering::Relaxed);
+        (choice != usize::MAX).then_some(choice)
+    }
+
     pub fn korean_font_available(&self) -> bool {
         self.korean_font.load(Ordering::Relaxed)
     }
@@ -180,7 +218,10 @@ impl PersRuntime {
 pub fn runtime() -> &'static PersRuntime {
     static RUNTIME: OnceLock<PersRuntime> = OnceLock::new();
     RUNTIME.get_or_init(|| {
-        let path = PersSettings::default_path();
+        // The override keeps experiments and tests away from the real settings file.
+        let path = std::env::var_os(CONFIG_PATH_ENV)
+            .map(PathBuf::from)
+            .or_else(PersSettings::default_path);
         let settings = path
             .as_deref()
             .map(PersSettings::load_from)

@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use super::app_core::KeyPeekAppCore;
 use crate::overlay_host::OverlayHost;
+use crate::pers::placement::PersPlace;
 use crate::settings::SettingsStore;
 use keypeek_protocol::connection_manager::{ConnectOutcome, ConnectionEvent};
 use keypeek_protocol::{DiscoveredDevice, Keyboard, UiWake};
@@ -160,11 +161,12 @@ impl DesktopOverlayApp {
             .open(&mut window_open)
             .auto_sized()
             .interactable(hit_test_enabled)
-            .anchor(anchor_params.0, anchor_params.1)
+            .pers_place(anchor_params, hit_test_enabled)
             .frame(egui::Frame::NONE.fill(egui::Color32::TRANSPARENT))
             .fade_out(true)
             .title_bar(false)
             .show(ctx, |ui| {
+                crate::pers::placement::before_keys(ui);
                 let overlay = self
                     .core
                     .overlay_view(keyboard, size, hit_test_enabled)
@@ -176,6 +178,7 @@ impl DesktopOverlayApp {
                     &self.core.settings.active,
                     size,
                 );
+                crate::pers::placement::after_keys(ui, overlay.rect, hit_test_enabled);
             });
     }
 

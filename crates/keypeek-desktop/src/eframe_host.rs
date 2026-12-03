@@ -34,6 +34,8 @@ struct EframeApp {
     // runs; this puts it back (see `keep_on_top`).
     #[cfg(target_os = "windows")]
     keep_on_top: Option<super::keep_on_top::KeepOnTop>,
+    #[cfg(target_os = "windows")]
+    pers_monitor: Option<crate::pers::monitor_win::MonitorPlacer>,
 }
 
 impl eframe::App for EframeApp {
@@ -62,6 +64,11 @@ impl eframe::App for EframeApp {
                 ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(monitor_size));
                 self.sized_to_monitor = true;
             }
+        }
+
+        #[cfg(target_os = "windows")]
+        if let Some(placer) = &mut self.pers_monitor {
+            placer.sync();
         }
 
         let mut host = EframeHost { ctx: &ctx };
@@ -204,6 +211,8 @@ fn run_inner(
             enable_dwm_per_pixel_alpha(cc);
             #[cfg(target_os = "windows")]
             let keep_on_top = super::keep_on_top::KeepOnTop::new(cc);
+            #[cfg(target_os = "windows")]
+            let pers_monitor = crate::pers::monitor_win::MonitorPlacer::new(cc);
 
             egui_extras::install_image_loaders(&cc.egui_ctx);
 
@@ -236,6 +245,8 @@ fn run_inner(
                 x11_above_ticks: 10,
                 #[cfg(target_os = "windows")]
                 keep_on_top,
+                #[cfg(target_os = "windows")]
+                pers_monitor,
             }))
         }),
     )
