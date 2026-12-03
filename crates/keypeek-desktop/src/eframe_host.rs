@@ -69,7 +69,9 @@ impl eframe::App for EframeApp {
 
         #[cfg(target_os = "windows")]
         if let Some(keep_on_top) = &mut self.keep_on_top {
-            keep_on_top.update(self.app.is_overlay_visible());
+            keep_on_top.update(keypeek_presentation::pers::visibility::overlay_visible(
+                &self.app.core,
+            ));
         }
     }
 }
@@ -207,6 +209,8 @@ fn run_inner(
 
             let ctx = cc.egui_ctx.clone();
             let ui_wake = UiWake::new(Arc::new(move || ctx.request_repaint()));
+            #[cfg(target_os = "windows")]
+            crate::pers::hotkey_win::start(ui_wake.clone());
             let settings_requested = Arc::new(AtomicBool::new(false));
             let tray_icon = super::tray::create_tray_icon({
                 let settings_requested = settings_requested.clone();

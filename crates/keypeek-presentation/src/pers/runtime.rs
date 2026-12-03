@@ -1,0 +1,203 @@
+//! Process-wide KeyPeek-Pers state shared between the UI and platform helpers.
+//!
+//! A global keeps the upstream app structs free of extra fields: upstream code
+//! reaches this state through a handful of one-line calls into `crate::pers`.
+
+use super::hotkey::Hotkey;
+use super::settings::PersSettings;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+
+type Callback = Arc<dyn Fn() + Send + Sync>;
+
+pub struct PersRuntime {
+    settings: Mutex<PersSettings>,
+    /// Where settings are persisted; `None` keeps them in memory only (tests).
+    path: Option<PathBuf>,
+    /// The user hid the overlay with the toggle hotkey.
+    overlay_hidden: AtomicBool,
+    /// The settings window is waiting for the user to press the new hotkey.
+    capturing_hotkey: AtomicBool,
+    /// Why the hotkey could not be registered, if it could not.
+    hotkey_error: Mutex<Option<String>>,
+    /// Tells the platform hotkey service that the hotkey or capture state changed.
+    hotkey_service: Mutex<Option<Callback>>,
+}
+
+impl PersRuntime {
+    pub fn new(settings: PersSettings, path: Option<PathBuf>) -> Self {
+        Self {
+            settings: Mutex::new(settings),
+            path,
+            overlay_hidden: AtomicBool::new(false),
+            capturing_hotkey: AtomicBool::new(false),
+            hotkey_error: Mutex::new(None),
+            hotkey_service: Mutex::new(None),
+        }
+    }
+
+    pub fn settings(&self) -> PersSettings {
+        self.settings.lock().unwrap().clone()
+    }
+
+    /// Applies `change` and persists the result when it differs from the current settings.
+    pub fn update_settings(&self, change: impl FnOnce(&mut PersSettings)) {
+        let (changed, hotkey_changed, snapshot) = {
+            let mut guard = self.settings.lock().unwrap();
+            let before = guard.clone();
+            change(&mut guard);
+            (
+                *guard != before,
+                guard.toggle_hotkey != before.toggle_hotkey,
+                guard.clone(),
+            )
+        };
+        if !changed {
+            return;
+        }
+        if let Some(path) = &self.path {
+            if let Err(e) = snapshot.save_to(path) {
+                eprintln!("Failed to save KeyPeek-Pers settings: {e}");
+            }
+        }
+        if hotkey_changed {
+            self.notify_hotkey_service();
+        }
+    }
+
+    pub fn is_overlay_hidden(&self) -> bool {
+        self.overlay_hidden.load(Ordering::Relaxed)
+    }
+
+    pub fn set_overlay_hidden(&self, hidden: bool) {
+        self.overlay_hidden.store(hidden, Ordering::Relaxed);
+    }
+
+    /// Flips the user's show/hide choice; returns whether the overlay is now hidden.
+    pub fn toggle_overlay_hidden(&self) -> bool {
+        !self.overlay_hidden.fetch_xor(true, Ordering::Relaxed)
+    }
+
+    pub fn is_capturing_hotkey(&self) -> bool {
+        self.capturing_hotkey.load(Ordering::Relaxed)
+    }
+
+    /// Starts waiting for the next key press to become the toggle hotkey.
+    pub fn begin_hotkey_capture(&self) {
+        self.capturing_hotkey.store(true, Ordering::Relaxed);
+        self.notify_hotkey_service();
+    }
+
+    /// Ends capture. `Some` stores the new hotkey; `None` keeps the current one.
+    pub fn finish_hotkey_capture(&self, hotkey: Option<Hotkey>) {
+        self.capturing_hotkey.store(false, Ordering::Relaxed);
+        match hotkey {
+            Some(hotkey) if hotkey != self.settings().toggle_hotkey => {
+                // Notifies the service through the settings change.
+                self.update_settings(|s| s.toggle_hotkey = hotkey);
+            }
+            _ => self.notify_hotkey_service(),
+        }
+    }
+
+    pub fn hotkey_error(&self) -> Option<String> {
+        self.hotkey_error.lock().unwrap().clone()
+    }
+
+    pub fn set_hotkey_error(&self, error: Option<String>) {
+        *self.hotkey_error.lock().unwrap() = error;
+    }
+
+    /// Registers the platform callback invoked when hotkey state changes.
+    pub fn set_hotkey_service(&self, notify: Callback) {
+        *self.hotkey_service.lock().unwrap() = Some(notify);
+    }
+
+    fn notify_hotkey_service(&self) {
+        let service = self.hotkey_service.lock().unwrap().clone();
+        if let Some(notify) = service {
+            notify();
+        }
+    }
+}
+
+/// The app-wide runtime, loading `pers.ini` on first use.
+pub fn runtime() -> &'static PersRuntime {
+    static RUNTIME: OnceLock<PersRuntime> = OnceLock::new();
+    RUNTIME.get_or_init(|| {
+        let path = PersSettings::default_path();
+        let settings = path
+            .as_deref()
+            .map(PersSettings::load_from)
+            .unwrap_or_default();
+        PersRuntime::new(settings, path)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    fn runtime_with_counter() -> (PersRuntime, Arc<AtomicUsize>) {
+        let runtime = PersRuntime::new(PersSettings::default(), None);
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&calls);
+        runtime.set_hotkey_service(Arc::new(move || {
+            counter.fetch_add(1, Ordering::Relaxed);
+        }));
+        (runtime, calls)
+    }
+
+    #[test]
+    fn toggle_flips_hidden_state() {
+        let runtime = PersRuntime::new(PersSettings::default(), None);
+        assert!(!runtime.is_overlay_hidden());
+        assert!(runtime.toggle_overlay_hidden());
+        assert!(runtime.is_overlay_hidden());
+        assert!(!runtime.toggle_overlay_hidden());
+        assert!(!runtime.is_overlay_hidden());
+    }
+
+    #[test]
+    fn capture_stores_the_new_hotkey_and_notifies() {
+        let (runtime, calls) = runtime_with_counter();
+        runtime.begin_hotkey_capture();
+        assert!(runtime.is_capturing_hotkey());
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+
+        let new_hotkey: Hotkey = "Ctrl+F14".parse().unwrap();
+        runtime.finish_hotkey_capture(Some(new_hotkey));
+        assert!(!runtime.is_capturing_hotkey());
+        assert_eq!(runtime.settings().toggle_hotkey, new_hotkey);
+        assert_eq!(calls.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn cancelled_capture_keeps_the_hotkey_and_still_notifies() {
+        let (runtime, calls) = runtime_with_counter();
+        runtime.begin_hotkey_capture();
+        runtime.finish_hotkey_capture(None);
+        assert_eq!(runtime.settings().toggle_hotkey, Hotkey::default());
+        assert_eq!(calls.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn settings_changes_persist_to_the_file() {
+        let dir = std::env::temp_dir().join(format!("keypeek_pers_rt_{}", std::process::id()));
+        let path = dir.join("pers.ini");
+        let runtime = PersRuntime::new(PersSettings::default(), Some(path.clone()));
+        runtime.update_settings(|s| s.opacity = 0.4);
+        assert_eq!(PersSettings::load_from(&path).opacity, 0.4);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unchanged_settings_do_not_notify() {
+        let (runtime, calls) = runtime_with_counter();
+        runtime.update_settings(|_| {});
+        runtime.update_settings(|s| s.opacity = 0.9);
+        assert_eq!(calls.load(Ordering::Relaxed), 0);
+    }
+}

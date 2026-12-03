@@ -192,6 +192,7 @@ impl DesktopOverlayApp {
             .show(ctx, |ui| {
                 self.draw_connection_settings(ui);
                 crate::pers::virtual_panel::draw(ui);
+                crate::pers::settings_panel::draw(ui);
 
                 titled_group(ui, "Overlay Appearance", |ui| {
                     egui::Grid::new("appearance_grid")

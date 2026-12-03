@@ -85,7 +85,7 @@ impl DesktopOverlayApp {
     }
 
     pub(super) fn overlay_visible(&self) -> bool {
-        self.core.is_overlay_visible()
+        crate::pers::visibility::overlay_visible(&self.core)
     }
 
     /// Opens the native file dialog to pick a layout file.
@@ -127,6 +127,7 @@ impl DesktopOverlayApp {
             self.core.connection_mgr.disconnect();
         }
 
+        crate::pers::startup::remember_connected_device(&self.core);
         self.sync_mouse_passthrough(host);
     }
 
