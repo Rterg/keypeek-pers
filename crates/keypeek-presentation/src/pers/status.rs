@@ -7,6 +7,7 @@
 //! space of its own.
 
 use super::ime::ImeState;
+use super::modifiers::ModifierState;
 use super::settings::{PersSettings, TrackballMode};
 use crate::key_paint::to_egui_color;
 use crate::settings::Settings;
@@ -78,6 +79,15 @@ pub fn ime_chip(state: ImeState, korean_font: bool, colors: &StatusColors) -> Ch
         fill,
         font: colors.font,
     }
+}
+
+/// The modifier chip, or `None` while no modifier is held and Caps Lock is off.
+pub fn modifier_chip(state: ModifierState, colors: &StatusColors) -> Option<Chip> {
+    (!state.is_empty()).then(|| Chip {
+        text: state.summary(),
+        fill: colors.accent,
+        font: colors.font,
+    })
 }
 
 /// The battery chip, or `None` when no level is known. Left is the peripheral half,
@@ -198,6 +208,9 @@ pub fn draw(
             &colors,
         ));
     }
+    if pers.show_modifiers {
+        chips.extend(modifier_chip(runtime.modifier_state(), &colors));
+    }
     if pers.show_battery {
         chips.extend(battery_chip(
             battery::levels(),
@@ -231,6 +244,14 @@ mod tests {
         assert_eq!(ime_chip(ImeState::Hangul, false, &colors).text, "KO");
         assert_eq!(ime_chip(ImeState::English, true, &colors).text, "A");
         assert_eq!(ime_chip(ImeState::Unknown, true, &colors).text, "IME ?");
+    }
+
+    #[test]
+    fn modifier_chip_appears_only_while_something_is_on() {
+        let colors = StatusColors::from_settings(&Settings::default());
+        assert!(modifier_chip(ModifierState::default(), &colors).is_none());
+        let chip = modifier_chip(ModifierState::new(true, false, true, false, false), &colors);
+        assert_eq!(chip.unwrap().text, "Ctrl Alt");
     }
 
     #[test]

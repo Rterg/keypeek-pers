@@ -62,6 +62,10 @@ pub fn draw(ui: &mut egui::Ui, layer_names: &[String]) {
 
         ui.add_space(6.0);
         ui.checkbox(&mut settings.show_ime, "Show Korean / English input state");
+        ui.checkbox(
+            &mut settings.show_modifiers,
+            "Show held modifiers and Caps Lock",
+        );
         ui.horizontal(|ui| {
             ui.checkbox(&mut settings.show_battery, "Show battery, warn at");
             ui.add(
@@ -105,6 +109,7 @@ pub fn draw(ui: &mut egui::Ui, layer_names: &[String]) {
         current.autoconnect = settings.autoconnect;
         current.show_trackball = settings.show_trackball;
         current.show_ime = settings.show_ime;
+        current.show_modifiers = settings.show_modifiers;
         current.show_battery = settings.show_battery;
         current.battery_low_percent = settings.battery_low_percent;
         current.trackball_modes = settings.trackball_modes.clone();

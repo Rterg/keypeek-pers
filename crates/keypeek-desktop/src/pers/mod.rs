@@ -3,7 +3,7 @@
 #[cfg(target_os = "windows")]
 pub mod hotkey_win;
 #[cfg(target_os = "windows")]
-pub mod ime_win;
+pub mod input_state_win;
 
 /// Starts every KeyPeek-Pers background service of this platform.
 pub fn start_services(ui_wake: keypeek_protocol::UiWake) {
@@ -16,7 +16,7 @@ pub fn start_services(ui_wake: keypeek_protocol::UiWake) {
     #[cfg(target_os = "windows")]
     {
         hotkey_win::start(ui_wake.clone());
-        ime_win::start(ui_wake);
+        input_state_win::start(ui_wake);
     }
     #[cfg(not(target_os = "windows"))]
     let _ = ui_wake;

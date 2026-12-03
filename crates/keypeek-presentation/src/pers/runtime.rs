@@ -5,6 +5,7 @@
 
 use super::hotkey::Hotkey;
 use super::ime::ImeState;
+use super::modifiers::ModifierState;
 use super::settings::PersSettings;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -26,6 +27,12 @@ pub struct PersRuntime {
     hotkey_service: Mutex<Option<Callback>>,
     /// Input state of the foreground window, as `ImeState::to_u8`.
     ime_state: AtomicU8,
+    /// Held modifiers and Caps Lock, as `ModifierState::bits`.
+    modifier_state: AtomicU8,
+    /// Copies of `show_ime` / `show_modifiers` for the polling thread, which must not
+    /// clone the whole settings 25 times per second.
+    show_ime: AtomicBool,
+    show_modifiers: AtomicBool,
     /// A font with Hangul glyphs was loaded, so "한" can be drawn.
     korean_font: AtomicBool,
 }
@@ -33,6 +40,9 @@ pub struct PersRuntime {
 impl PersRuntime {
     pub fn new(settings: PersSettings, path: Option<PathBuf>) -> Self {
         Self {
+            show_ime: AtomicBool::new(settings.show_ime),
+            show_modifiers: AtomicBool::new(settings.show_modifiers),
+            modifier_state: AtomicU8::new(0),
             settings: Mutex::new(settings),
             path,
             overlay_hidden: AtomicBool::new(false),
@@ -63,6 +73,9 @@ impl PersRuntime {
         if !changed {
             return;
         }
+        self.show_ime.store(snapshot.show_ime, Ordering::Relaxed);
+        self.show_modifiers
+            .store(snapshot.show_modifiers, Ordering::Relaxed);
         if let Some(path) = &self.path {
             if let Err(e) = snapshot.save_to(path) {
                 eprintln!("Failed to save KeyPeek-Pers settings: {e}");
@@ -123,6 +136,23 @@ impl PersRuntime {
     /// Stores the input state; returns whether it changed.
     pub fn set_ime_state(&self, state: ImeState) -> bool {
         self.ime_state.swap(state.to_u8(), Ordering::Relaxed) != state.to_u8()
+    }
+
+    /// `(show_ime, show_modifiers)` without locking the settings.
+    pub fn indicator_flags(&self) -> (bool, bool) {
+        (
+            self.show_ime.load(Ordering::Relaxed),
+            self.show_modifiers.load(Ordering::Relaxed),
+        )
+    }
+
+    pub fn modifier_state(&self) -> ModifierState {
+        ModifierState::from_bits(self.modifier_state.load(Ordering::Relaxed))
+    }
+
+    /// Stores the modifier state; returns whether it changed.
+    pub fn set_modifier_state(&self, state: ModifierState) -> bool {
+        self.modifier_state.swap(state.bits(), Ordering::Relaxed) != state.bits()
     }
 
     pub fn korean_font_available(&self) -> bool {
