@@ -2,6 +2,7 @@ pub mod key_paint;
 pub mod keymap_editor;
 pub mod overlay_host;
 pub mod overlay_window;
+pub mod pers;
 pub mod settings;
 pub mod ui_widgets;
 

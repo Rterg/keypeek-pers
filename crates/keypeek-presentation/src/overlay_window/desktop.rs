@@ -49,12 +49,14 @@ impl DesktopOverlayApp {
         settings_store: Arc<dyn SettingsStore>,
         available_devices: Vec<DiscoveredDevice>,
     ) -> Self {
-        Self {
+        let mut app = Self {
             settings_requested,
             core: KeyPeekAppCore::new(ui_wake, settings_store, available_devices, true),
             file_dialog: egui_file_dialog::FileDialog::new(),
             mouse_passthrough: None,
-        }
+        };
+        crate::pers::startup::autoconnect(&mut app);
+        app
     }
 
     /// Background color before egui paints.

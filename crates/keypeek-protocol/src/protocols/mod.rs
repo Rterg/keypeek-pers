@@ -334,6 +334,10 @@ pub enum ConnectionSpec {
         pid: u16,
         transport: ZmkTransportConfig,
     },
+    /// KeyPeek-Pers: virtual keyboard built from a ZMK config directory.
+    Virtual {
+        config_dir: String,
+    },
 }
 
 #[cfg(test)]

@@ -1,4 +1,6 @@
 pub mod qmk;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod virtual_kbd;
 pub mod zmk;
 
 use std::sync::Arc;
@@ -19,15 +21,25 @@ pub trait FirmwareBundle: Send + Sync {
 
 pub static QMK_BUNDLE: qmk::QmkBundle = qmk::QmkBundle;
 pub static ZMK_BUNDLE: zmk::ZmkBundle = zmk::ZmkBundle;
+#[cfg(not(target_arch = "wasm32"))]
+pub static VIRTUAL_BUNDLE: virtual_kbd::VirtualBundle = virtual_kbd::VirtualBundle;
 
 /// Resolves the appropriate firmware bundle for a connection specification.
 pub fn bundle_for_spec(spec: &ConnectionSpec) -> &'static dyn FirmwareBundle {
     match spec {
         ConnectionSpec::Via { .. } | ConnectionSpec::Vial { .. } => &QMK_BUNDLE,
         ConnectionSpec::Zmk { .. } => &ZMK_BUNDLE,
+        #[cfg(not(target_arch = "wasm32"))]
+        ConnectionSpec::Virtual { .. } => &VIRTUAL_BUNDLE,
+        #[cfg(target_arch = "wasm32")]
+        ConnectionSpec::Virtual { .. } => &ZMK_BUNDLE,
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub static ALL_BUNDLES: [&'static dyn FirmwareBundle; 3] =
+    [&ZMK_BUNDLE, &QMK_BUNDLE, &VIRTUAL_BUNDLE];
+#[cfg(target_arch = "wasm32")]
 pub static ALL_BUNDLES: [&'static dyn FirmwareBundle; 2] = [&ZMK_BUNDLE, &QMK_BUNDLE];
 
 /// Returns all registered firmware bundles.
