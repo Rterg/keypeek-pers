@@ -209,8 +209,7 @@ fn run_inner(
 
             let ctx = cc.egui_ctx.clone();
             let ui_wake = UiWake::new(Arc::new(move || ctx.request_repaint()));
-            #[cfg(target_os = "windows")]
-            crate::pers::hotkey_win::start(ui_wake.clone());
+            crate::pers::start_services(ui_wake.clone());
             let settings_requested = Arc::new(AtomicBool::new(false));
             let tray_icon = super::tray::create_tray_icon({
                 let settings_requested = settings_requested.clone();
@@ -223,6 +222,8 @@ fn run_inner(
 
             let mut fonts = egui::FontDefinitions::default();
             add_phosphor_to_fonts(&mut fonts);
+            keypeek_presentation::pers::runtime::runtime()
+                .set_korean_font_available(crate::pers::add_korean_font(&mut fonts));
             cc.egui_ctx.set_fonts(fonts);
 
             let app = DesktopOverlayApp::new(settings_requested, ui_wake, settings_store, devices);

@@ -4,9 +4,10 @@
 //! reaches this state through a handful of one-line calls into `crate::pers`.
 
 use super::hotkey::Hotkey;
+use super::ime::ImeState;
 use super::settings::PersSettings;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 type Callback = Arc<dyn Fn() + Send + Sync>;
@@ -23,6 +24,10 @@ pub struct PersRuntime {
     hotkey_error: Mutex<Option<String>>,
     /// Tells the platform hotkey service that the hotkey or capture state changed.
     hotkey_service: Mutex<Option<Callback>>,
+    /// Input state of the foreground window, as `ImeState::to_u8`.
+    ime_state: AtomicU8,
+    /// A font with Hangul glyphs was loaded, so "한" can be drawn.
+    korean_font: AtomicBool,
 }
 
 impl PersRuntime {
@@ -34,6 +39,8 @@ impl PersRuntime {
             capturing_hotkey: AtomicBool::new(false),
             hotkey_error: Mutex::new(None),
             hotkey_service: Mutex::new(None),
+            ime_state: AtomicU8::new(ImeState::Unknown.to_u8()),
+            korean_font: AtomicBool::new(false),
         }
     }
 
@@ -107,6 +114,23 @@ impl PersRuntime {
 
     pub fn set_hotkey_error(&self, error: Option<String>) {
         *self.hotkey_error.lock().unwrap() = error;
+    }
+
+    pub fn ime_state(&self) -> ImeState {
+        ImeState::from_u8(self.ime_state.load(Ordering::Relaxed))
+    }
+
+    /// Stores the input state; returns whether it changed.
+    pub fn set_ime_state(&self, state: ImeState) -> bool {
+        self.ime_state.swap(state.to_u8(), Ordering::Relaxed) != state.to_u8()
+    }
+
+    pub fn korean_font_available(&self) -> bool {
+        self.korean_font.load(Ordering::Relaxed)
+    }
+
+    pub fn set_korean_font_available(&self, available: bool) {
+        self.korean_font.store(available, Ordering::Relaxed);
     }
 
     /// Registers the platform callback invoked when hotkey state changes.

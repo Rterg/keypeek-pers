@@ -3,6 +3,8 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub mod hotkey;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod ime;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod runtime;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod settings;

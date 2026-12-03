@@ -6,6 +6,7 @@
 //! top-left corner, so it scales with the "Key unit size" setting and takes no layout
 //! space of its own.
 
+use super::ime::ImeState;
 use super::settings::{PersSettings, TrackballMode};
 use crate::key_paint::to_egui_color;
 use crate::settings::Settings;
@@ -49,6 +50,8 @@ pub struct StatusColors {
     pub base: egui::Color32,
     pub font: egui::Color32,
     pub warning: egui::Color32,
+    /// Highlight for "something is switched on" (Hangul input, held modifiers).
+    pub accent: egui::Color32,
 }
 
 impl StatusColors {
@@ -57,7 +60,22 @@ impl StatusColors {
             base: to_egui_color(settings.theme.layer_color(0)),
             font: to_egui_color(settings.theme.font_color),
             warning: egui::Color32::from_rgba_unmultiplied(200, 70, 60, 239),
+            accent: egui::Color32::from_rgba_unmultiplied(70, 110, 190, 239),
         }
+    }
+}
+
+/// The input-language chip: "한" / "A" like the Windows taskbar, "?" when unknown.
+pub fn ime_chip(state: ImeState, korean_font: bool, colors: &StatusColors) -> Chip {
+    let (text, fill) = match state {
+        ImeState::Hangul => (if korean_font { "한" } else { "KO" }, colors.accent),
+        ImeState::English => ("A", colors.base),
+        ImeState::Unknown => ("IME ?", colors.base.gamma_multiply(0.6)),
+    };
+    Chip {
+        text: text.to_string(),
+        fill,
+        font: colors.font,
     }
 }
 
@@ -131,7 +149,8 @@ pub fn draw(
     upstream: &Settings,
     unit: f32,
 ) {
-    let pers = super::runtime::runtime().settings();
+    let runtime = super::runtime::runtime();
+    let pers = runtime.settings();
     let colors = StatusColors::from_settings(upstream);
     let painter = ui.painter();
 
@@ -147,7 +166,14 @@ pub fn draw(
         );
     }
 
-    let chips: Vec<Chip> = Vec::new();
+    let mut chips: Vec<Chip> = Vec::new();
+    if pers.show_ime {
+        chips.push(ime_chip(
+            runtime.ime_state(),
+            runtime.korean_font_available(),
+            &colors,
+        ));
+    }
     paint_chips(
         painter,
         overlay_rect.min,
@@ -165,6 +191,15 @@ mod tests {
         let mut s = PersSettings::default(); // layer 1 = scroll
         s.set_trackball_mode(3, TrackballMode::Precision);
         s
+    }
+
+    #[test]
+    fn ime_chip_text_follows_the_state_and_font() {
+        let colors = StatusColors::from_settings(&Settings::default());
+        assert_eq!(ime_chip(ImeState::Hangul, true, &colors).text, "한");
+        assert_eq!(ime_chip(ImeState::Hangul, false, &colors).text, "KO");
+        assert_eq!(ime_chip(ImeState::English, true, &colors).text, "A");
+        assert_eq!(ime_chip(ImeState::Unknown, true, &colors).text, "IME ?");
     }
 
     #[test]

@@ -2,3 +2,38 @@
 
 #[cfg(target_os = "windows")]
 pub mod hotkey_win;
+#[cfg(target_os = "windows")]
+pub mod ime_win;
+
+/// Starts every KeyPeek-Pers background service of this platform.
+pub fn start_services(ui_wake: keypeek_protocol::UiWake) {
+    #[cfg(target_os = "windows")]
+    {
+        hotkey_win::start(ui_wake.clone());
+        ime_win::start(ui_wake);
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = ui_wake;
+}
+
+/// Adds a system font with Hangul glyphs as a fallback, so Korean text renders.
+/// Returns whether one was found.
+pub fn add_korean_font(fonts: &mut egui::FontDefinitions) -> bool {
+    const CANDIDATES: [&str; 2] = [
+        r"C:\Windows\Fonts\malgun.ttf",
+        r"C:\Windows\Fonts\gulim.ttc",
+    ];
+    let Some(bytes) = CANDIDATES.iter().find_map(|path| std::fs::read(path).ok()) else {
+        return false;
+    };
+    fonts.font_data.insert(
+        "pers-korean".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+    );
+    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+        if let Some(keys) = fonts.families.get_mut(&family) {
+            keys.push("pers-korean".to_owned());
+        }
+    }
+    true
+}
