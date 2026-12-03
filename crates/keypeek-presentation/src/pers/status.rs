@@ -10,6 +10,7 @@ use super::ime::ImeState;
 use super::settings::{PersSettings, TrackballMode};
 use crate::key_paint::to_egui_color;
 use crate::settings::Settings;
+use keypeek_protocol::pers::battery::{self, BatteryLevels};
 use keypeek_protocol::Keyboard;
 
 /// Trackball mode in effect for a set of active layers.
@@ -77,6 +78,29 @@ pub fn ime_chip(state: ImeState, korean_font: bool, colors: &StatusColors) -> Ch
         fill,
         font: colors.font,
     }
+}
+
+/// The battery chip, or `None` when no level is known. Left is the peripheral half,
+/// right the central one. Turns to the warning color at or below `low_percent`.
+pub fn battery_chip(levels: BatteryLevels, low_percent: u8, colors: &StatusColors) -> Option<Chip> {
+    let lowest = levels.lowest()?;
+    let part = |label: &str, level: Option<u8>| match level {
+        Some(level) => format!("{label} {level}%"),
+        None => format!("{label} --"),
+    };
+    Some(Chip {
+        text: format!(
+            "{}   {}",
+            part("L", levels.peripheral),
+            part("R", levels.central)
+        ),
+        fill: if lowest <= low_percent {
+            colors.warning
+        } else {
+            colors.base
+        },
+        font: colors.font,
+    })
 }
 
 fn paint_trackball(
@@ -174,6 +198,13 @@ pub fn draw(
             &colors,
         ));
     }
+    if pers.show_battery {
+        chips.extend(battery_chip(
+            battery::levels(),
+            pers.battery_low_percent,
+            &colors,
+        ));
+    }
     paint_chips(
         painter,
         overlay_rect.min,
@@ -200,6 +231,50 @@ mod tests {
         assert_eq!(ime_chip(ImeState::Hangul, false, &colors).text, "KO");
         assert_eq!(ime_chip(ImeState::English, true, &colors).text, "A");
         assert_eq!(ime_chip(ImeState::Unknown, true, &colors).text, "IME ?");
+    }
+
+    #[test]
+    fn battery_chip_is_hidden_without_values() {
+        let colors = StatusColors::from_settings(&Settings::default());
+        assert!(battery_chip(BatteryLevels::default(), 20, &colors).is_none());
+    }
+
+    #[test]
+    fn battery_chip_shows_both_halves_and_warns_when_low() {
+        let colors = StatusColors::from_settings(&Settings::default());
+        let ok = battery_chip(
+            BatteryLevels {
+                central: Some(92),
+                peripheral: Some(87),
+            },
+            20,
+            &colors,
+        )
+        .unwrap();
+        assert_eq!(ok.text, "L 87%   R 92%");
+        assert_eq!(ok.fill, colors.base);
+
+        let low = battery_chip(
+            BatteryLevels {
+                central: Some(92),
+                peripheral: Some(20),
+            },
+            20,
+            &colors,
+        )
+        .unwrap();
+        assert_eq!(low.fill, colors.warning);
+
+        let half = battery_chip(
+            BatteryLevels {
+                central: Some(64),
+                peripheral: None,
+            },
+            20,
+            &colors,
+        )
+        .unwrap();
+        assert_eq!(half.text, "L --   R 64%");
     }
 
     #[test]

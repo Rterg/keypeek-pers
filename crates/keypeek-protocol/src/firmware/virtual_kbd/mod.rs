@@ -31,6 +31,8 @@ const DEFAULT_CONFIG_DIR: &str = concat!(
 );
 /// Development aid: bitmask of layers that are active right after connecting (e.g. `2` = layer 1).
 pub const INITIAL_LAYERS_ENV: &str = "KEYPEEK_PERS_VIRTUAL_LAYERS";
+/// Development aid: battery levels right after connecting, as `right,left` (e.g. `92,15`).
+pub const INITIAL_BATTERY_ENV: &str = "KEYPEEK_PERS_VIRTUAL_BATTERY";
 const LAYOUT_NAME: &str = "Charybdis 4x6";
 pub const DRIVER_ID: &str = "virtual";
 
@@ -313,6 +315,14 @@ impl VirtualController {
         self.state.lock().unwrap().set_key(position, pressed);
     }
 
+    /// Reports battery levels the way the firmware module would (`None` = not known).
+    pub fn set_battery(&self, right: Option<u8>, left: Option<u8>) {
+        crate::pers::battery::set_levels(crate::pers::battery::BatteryLevels {
+            central: right,
+            peripheral: left,
+        });
+    }
+
     /// Presses the key and releases it shortly after.
     pub fn tap_key(&self, position: usize) {
         self.set_key(position, true);
@@ -366,6 +376,14 @@ impl KeyboardProtocol for VirtualProtocol {
                 state.set_layers(mask);
             }
         }
+        let initial_battery = std::env::var(INITIAL_BATTERY_ENV).ok().and_then(|value| {
+            let (right, left) = value.split_once(',')?;
+            Some((right.trim().parse().ok()?, left.trim().parse().ok()?))
+        });
+        self.controller().set_battery(
+            initial_battery.map(|(right, _): (u8, u8)| right),
+            initial_battery.map(|(_, left)| left),
+        );
         *ACTIVE.lock().unwrap() = Some(Arc::clone(&self.state));
         Ok(EventSubscription::new(rx, StopSignal::new()))
     }

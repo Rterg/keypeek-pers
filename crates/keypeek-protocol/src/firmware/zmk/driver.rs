@@ -245,6 +245,7 @@ impl ZmkProtocol {
             ZMK_USAGE_PAGE,
             Duration::from_secs(8),
         )?;
+        crate::pers::battery::request_levels(hid_transport.as_mut());
 
         let (event_tx, event_rx) = mpsc::channel();
         let stop_signal = StopSignal::new();

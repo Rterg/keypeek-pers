@@ -93,6 +93,9 @@ const KEY_EVENT_PACKET: u8 = 0xF1;
 /// Decodes raw HID packets emitted by KeyPeek companion firmware modules
 /// (QMK/Vial `srwi/keypeek_layer_notify` and ZMK raw-HID adapter).
 pub fn decode_raw_hid_packet(response: &[u8]) -> Option<DeviceEvent> {
+    if crate::pers::battery::intercept(response) {
+        return None;
+    }
     let response = if response.first() == Some(&0) && response.len() > 1 {
         &response[1..]
     } else {

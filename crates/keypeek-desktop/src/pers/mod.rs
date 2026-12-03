@@ -7,6 +7,12 @@ pub mod ime_win;
 
 /// Starts every KeyPeek-Pers background service of this platform.
 pub fn start_services(ui_wake: keypeek_protocol::UiWake) {
+    {
+        let ui_wake = ui_wake.clone();
+        keypeek_protocol::pers::battery::set_on_change(std::sync::Arc::new(move || {
+            ui_wake.request_repaint()
+        }));
+    }
     #[cfg(target_os = "windows")]
     {
         hotkey_win::start(ui_wake.clone());

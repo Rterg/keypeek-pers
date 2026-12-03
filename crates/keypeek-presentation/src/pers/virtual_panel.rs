@@ -36,6 +36,27 @@ pub fn draw(ui: &mut egui::Ui) {
             }
         });
 
+        ui.horizontal(|ui| {
+            let levels = keypeek_protocol::pers::battery::levels();
+            let mut known = !levels.is_empty();
+            let mut left = levels.peripheral.unwrap_or(80);
+            let mut right = levels.central.unwrap_or(80);
+            let mut changed = ui.checkbox(&mut known, "Battery").changed();
+            ui.add_enabled_ui(known, |ui| {
+                ui.label("L");
+                changed |= ui
+                    .add(egui::DragValue::new(&mut left).range(1..=100).suffix(" %"))
+                    .changed();
+                ui.label("R");
+                changed |= ui
+                    .add(egui::DragValue::new(&mut right).range(1..=100).suffix(" %"))
+                    .changed();
+            });
+            if changed {
+                controller.set_battery(known.then_some(right), known.then_some(left));
+            }
+        });
+
         ui.collapsing("Keys", |ui| {
             ui.weak("Left-click: tap. Right-click: hold / release.");
             ui.horizontal_wrapped(|ui| {

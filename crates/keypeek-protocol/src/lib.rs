@@ -4,6 +4,7 @@ pub mod application;
 pub mod firmware;
 pub mod hid_labels;
 pub mod os_layout;
+pub mod pers;
 pub mod platform {
     #[cfg(feature = "desktop")]
     pub mod hid;

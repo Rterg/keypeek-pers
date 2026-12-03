@@ -62,6 +62,14 @@ pub fn draw(ui: &mut egui::Ui, layer_names: &[String]) {
 
         ui.add_space(6.0);
         ui.checkbox(&mut settings.show_ime, "Show Korean / English input state");
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut settings.show_battery, "Show battery, warn at");
+            ui.add(
+                egui::DragValue::new(&mut settings.battery_low_percent)
+                    .range(0..=100)
+                    .suffix(" %"),
+            );
+        });
         ui.checkbox(&mut settings.show_trackball, "Show trackball mode");
         if settings.show_trackball && !layer_names.is_empty() {
             ui.collapsing("Trackball mode per layer", |ui| {
@@ -97,6 +105,8 @@ pub fn draw(ui: &mut egui::Ui, layer_names: &[String]) {
         current.autoconnect = settings.autoconnect;
         current.show_trackball = settings.show_trackball;
         current.show_ime = settings.show_ime;
+        current.show_battery = settings.show_battery;
+        current.battery_low_percent = settings.battery_low_percent;
         current.trackball_modes = settings.trackball_modes.clone();
     });
 }
