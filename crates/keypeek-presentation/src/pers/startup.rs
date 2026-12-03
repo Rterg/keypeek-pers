@@ -44,6 +44,10 @@ pub fn autoconnect(app: &mut DesktopOverlayApp) {
         app.core.connection_mgr.select_device(index);
         app.connect_from_ui();
         app.core.ui.settings_visible = false;
+    } else if settings.autoconnect && settings.last_device.is_some() {
+        // The known keyboard is not there yet (asleep, still pairing). Stay out of the
+        // way; the desktop app keeps scanning and connects when it appears.
+        app.core.ui.settings_visible = false;
     }
 }
 

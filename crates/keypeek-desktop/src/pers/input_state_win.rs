@@ -43,7 +43,7 @@ pub fn start(ui_wake: UiWake) {
                     if show_modifiers {
                         changed |= runtime.set_modifier_state(read_modifiers());
                     }
-                    if show_ime && tick % IME_EVERY_TICKS == 0 {
+                    if show_ime && tick.is_multiple_of(IME_EVERY_TICKS) {
                         changed |= runtime.set_ime_state(read_foreground());
                     }
                     if changed {

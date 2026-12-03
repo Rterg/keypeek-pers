@@ -6,6 +6,7 @@ pub mod hotkey_win;
 pub mod input_state_win;
 #[cfg(target_os = "windows")]
 pub mod monitor_win;
+pub mod reconnect;
 
 /// Starts every KeyPeek-Pers background service of this platform.
 pub fn start_services(ui_wake: keypeek_protocol::UiWake) {

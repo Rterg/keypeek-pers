@@ -36,6 +36,7 @@ struct EframeApp {
     keep_on_top: Option<super::keep_on_top::KeepOnTop>,
     #[cfg(target_os = "windows")]
     pers_monitor: Option<crate::pers::monitor_win::MonitorPlacer>,
+    pers_reconnect: crate::pers::reconnect::AutoReconnect,
 }
 
 impl eframe::App for EframeApp {
@@ -70,6 +71,8 @@ impl eframe::App for EframeApp {
         if let Some(placer) = &mut self.pers_monitor {
             placer.sync();
         }
+
+        self.pers_reconnect.tick(&mut self.app, &ctx);
 
         let mut host = EframeHost { ctx: &ctx };
         self.app.ui(&ctx, &mut host);
@@ -219,6 +222,7 @@ fn run_inner(
             let ctx = cc.egui_ctx.clone();
             let ui_wake = UiWake::new(Arc::new(move || ctx.request_repaint()));
             crate::pers::start_services(ui_wake.clone());
+            let pers_reconnect = crate::pers::reconnect::AutoReconnect::new(ui_wake.clone());
             let settings_requested = Arc::new(AtomicBool::new(false));
             let tray_icon = super::tray::create_tray_icon({
                 let settings_requested = settings_requested.clone();
@@ -247,6 +251,7 @@ fn run_inner(
                 keep_on_top,
                 #[cfg(target_os = "windows")]
                 pers_monitor,
+                pers_reconnect,
             }))
         }),
     )
