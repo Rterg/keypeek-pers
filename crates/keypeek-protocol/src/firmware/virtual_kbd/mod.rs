@@ -616,13 +616,13 @@ mod tests {
         assert_eq!(data.definition.cols, 56);
         assert!(data.snapshot.layers.len() >= 2);
         // Every binding of the two layers in use resolves to something other than a raw fallback
-        // unless it is a macro or an unsupported behavior; position 0 is always Escape / F1.
+        // unless it is a macro or an unsupported behavior; Base starts with Escape and F1 sits on the 1 key.
         assert!(matches!(
             data.binding(0, 0),
             Some(KeySpec::KeyPress { key, .. }) if key.id == 0x29
         ));
         assert!(matches!(
-            data.binding(1, 0),
+            data.binding(1, 1),
             Some(KeySpec::KeyPress { key, .. }) if key.id == 0x3A
         ));
     }
