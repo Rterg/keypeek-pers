@@ -92,7 +92,7 @@ git merge upstream/master    # pers 브랜치에서 실행
 | `crates/keypeek-protocol/src/lib.rs`, `crates/keypeek-presentation/src/lib.rs`, `crates/keypeek-desktop/src/lib.rs` | `pers` 모듈 선언 |
 | `crates/keypeek-presentation/src/overlay_window/desktop.rs` | 표시 판정, 위치, 투명도, 상태 표시 연결 |
 | `crates/keypeek-presentation/src/overlay_window/ui_settings.rs` | 설정 창에 패널 두 개 추가 |
-| `crates/keypeek-desktop/src/eframe_host.rs` | 단축키, 입력 상태, 모니터, 자동 연결 서비스 시작 |
+| `crates/keypeek-desktop/src/eframe_host.rs` | 단축키, 입력 상태, 모니터, 자동 연결 서비스 시작, 최대화하지 않고 창 생성 |
 | `crates/keypeek-desktop/Cargo.toml` | Windows API 기능 두 개 추가 |
 
 새로 추가한 폴더는 `crates/keypeek-protocol/src/firmware/virtual_kbd/`, `crates/keypeek-protocol/src/pers/`, `crates/keypeek-presentation/src/pers/`, `crates/keypeek-desktop/src/pers/`이다.
