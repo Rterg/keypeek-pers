@@ -12,8 +12,7 @@ use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    IsZoomed, SetWindowPos, ShowWindow, MONITORINFOF_PRIMARY, SWP_NOACTIVATE, SWP_NOZORDER,
-    SW_SHOWNOACTIVATE,
+    SetWindowPos, ShowWindow, MONITORINFOF_PRIMARY, SWP_NOACTIVATE, SWP_NOZORDER, SW_SHOWNOACTIVATE,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -72,7 +71,7 @@ fn describe(index: usize, monitor: &Monitor) -> String {
 pub struct MonitorPlacer {
     // As raw-window-handle gives it.
     hwnd: isize,
-    /// What the window was last moved for; `None` = the primary monitor.
+    /// What the window was last moved for; `None` = still where upstream created it.
     applied: Option<usize>,
 }
 
@@ -89,13 +88,10 @@ impl MonitorPlacer {
             .map(|(index, monitor)| describe(index, monitor))
             .collect();
         runtime().set_monitor_names(names);
-        let mut placer = Self {
+        Some(Self {
             hwnd: handle.hwnd.get(),
-            applied: runtime().monitor_choice(),
-        };
-        // Before the first frame, so nothing is ever laid out for the initial small window.
-        placer.place();
-        Some(placer)
+            applied: None,
+        })
     }
 
     /// Call once per frame; moves the window when the chosen monitor changed.
@@ -104,14 +100,9 @@ impl MonitorPlacer {
         if wanted == self.applied {
             return;
         }
+        // `None` after a move means "back to the primary monitor" (index 0).
+        let index = wanted.unwrap_or(0);
         self.applied = wanted;
-        self.place();
-    }
-
-    /// Makes the window cover the work area of the `applied` monitor.
-    fn place(&mut self) {
-        // No choice means the primary monitor (index 0).
-        let index = self.applied.unwrap_or(0);
 
         let all = monitors();
         let Some(monitor) = all.get(index).or_else(|| all.first()) else {
@@ -120,9 +111,7 @@ impl MonitorPlacer {
         let hwnd = HWND(self.hwnd as *mut core::ffi::c_void);
         unsafe {
             // Leave the maximized state first, or the new size does not stick.
-            if IsZoomed(hwnd).as_bool() {
-                let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-            }
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             let _ = SetWindowPos(
                 hwnd,
                 None,

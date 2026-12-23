@@ -169,9 +169,7 @@ fn run_inner(
     let mut viewport = egui::ViewportBuilder::default()
         .with_decorations(false)
         .with_taskbar(false)
-        // KeyPeek-Pers: on Windows `MonitorPlacer` sizes the window instead. A maximized
-        // window, even a transparent one, makes the taskbar change color at startup.
-        .with_maximized(!cfg!(target_os = "windows"))
+        .with_maximized(true)
         .with_transparent(true)
         .with_has_shadow(false)
         .with_always_on_top();
