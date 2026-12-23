@@ -6,6 +6,7 @@
 use super::hotkey::Hotkey;
 use super::ime::ImeState;
 use super::modifiers::ModifierState;
+use super::placement::Follow;
 use super::settings::{DisplayMode, PersSettings};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -40,6 +41,10 @@ pub struct PersRuntime {
     korean_font: AtomicBool,
     /// Top-left corner of the overlay as last drawn, in screen points.
     overlay_position: Mutex<Option<(f32, f32)>>,
+    /// Size of the overlay as last drawn, in screen points.
+    overlay_size: Mutex<Option<(f32, f32)>>,
+    /// Moving the overlay to the mouse pointer (see `placement`).
+    follow: Mutex<Follow>,
     /// Descriptions of the attached monitors, in the order `PersSettings::monitor` indexes.
     monitor_names: Mutex<Vec<String>>,
     /// Copy of `PersSettings::monitor` (`usize::MAX` = none) for the per-frame check.
@@ -53,6 +58,8 @@ impl PersRuntime {
             show_modifiers: AtomicBool::new(settings.show_modifiers),
             modifier_state: AtomicU8::new(0),
             overlay_position: Mutex::new(None),
+            overlay_size: Mutex::new(None),
+            follow: Mutex::new(Follow::default()),
             monitor_names: Mutex::new(Vec::new()),
             monitor_choice: std::sync::atomic::AtomicUsize::new(
                 settings.monitor.unwrap_or(usize::MAX),
@@ -186,6 +193,42 @@ impl PersRuntime {
         *self.overlay_position.lock().unwrap() = Some(position);
     }
 
+    pub fn overlay_size(&self) -> Option<(f32, f32)> {
+        *self.overlay_size.lock().unwrap()
+    }
+
+    pub fn set_overlay_size(&self, size: (f32, f32)) {
+        *self.overlay_size.lock().unwrap() = Some(size);
+    }
+
+    /// The move key went down: the overlay shows up and follows the pointer.
+    pub fn begin_follow(&self) {
+        self.set_overlay_hidden(false);
+        self.follow.lock().unwrap().begin();
+    }
+
+    /// The move key was released: the overlay stays where the pointer is now.
+    pub fn end_follow(&self) {
+        self.follow.lock().unwrap().release();
+    }
+
+    pub fn is_following(&self) -> bool {
+        self.follow.lock().unwrap().is_active()
+    }
+
+    /// Where the overlay has to be drawn while it follows the pointer.
+    pub fn follow_position(&self) -> Option<(f32, f32)> {
+        self.follow.lock().unwrap().position()
+    }
+
+    /// One frame of following; saves the spot with the last one.
+    pub fn advance_follow(&self, position: (f32, f32)) {
+        let finished = self.follow.lock().unwrap().advance(position);
+        if finished {
+            self.update_settings(|settings| settings.custom_position = Some(position));
+        }
+    }
+
     pub fn monitor_names(&self) -> Vec<String> {
         self.monitor_names.lock().unwrap().clone()
     }
@@ -262,6 +305,21 @@ mod tests {
         runtime.set_overlay_hidden(false);
         runtime.update_settings(|s| s.display_mode = DisplayMode::Popup);
         assert!(!runtime.is_shown_without_popup());
+    }
+
+    #[test]
+    fn following_shows_the_overlay_and_saves_the_last_spot() {
+        let runtime = PersRuntime::new(PersSettings::default(), None);
+        runtime.set_overlay_hidden(true);
+        runtime.begin_follow();
+        assert!(!runtime.is_overlay_hidden());
+        runtime.advance_follow((10.0, 10.0));
+        assert_eq!(runtime.settings().custom_position, None);
+        runtime.end_follow();
+        while runtime.is_following() {
+            runtime.advance_follow((30.0, 40.0));
+        }
+        assert_eq!(runtime.settings().custom_position, Some((30.0, 40.0)));
     }
 
     #[test]

@@ -69,7 +69,7 @@ impl eframe::App for EframeApp {
 
         #[cfg(target_os = "windows")]
         if let Some(placer) = &mut self.pers_monitor {
-            placer.sync();
+            placer.sync(&ctx);
         }
 
         self.pers_reconnect.tick(&mut self.app, &ctx);

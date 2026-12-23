@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use keypeek_presentation::pers::hotkey::{
-    is_modifier_vk, is_stuck_after_press_vk, Hotkey, VK_ESCAPE,
+    is_modifier_vk, is_stuck_after_press_vk, Hotkey, VK_ESCAPE, VK_F14,
 };
 use keypeek_presentation::pers::runtime::runtime;
 use keypeek_protocol::UiWake;
@@ -26,6 +26,8 @@ const HOTKEY_ID: i32 = 0x4B50;
 /// Posted to the hotkey thread when the hotkey or the capture state changed.
 const WM_PERS_REFRESH: u32 = WM_APP + 1;
 const CAPTURE_POLL_MS: u32 = 25;
+const MOVE_HOTKEY_ID: i32 = 0x4B51;
+const MOVE_POLL_MS: u32 = 15;
 
 /// Starts the hotkey thread. Call once at startup.
 pub fn start(ui_wake: UiWake) {
@@ -165,11 +167,34 @@ fn run(ui_wake: UiWake) {
     };
     service.refresh();
 
+    // Hotkeys only report the press, so a timer watches for the release.
+    let mut move_timer = 0usize;
+    if let Err(e) = unsafe { RegisterHotKey(None, MOVE_HOTKEY_ID, MOD_NOREPEAT, VK_F14) } {
+        eprintln!("KeyPeek-Pers: could not register the overlay move key: {e}");
+    }
+
     while unsafe { GetMessageW(&mut msg, None, 0, 0) }.0 > 0 {
         match msg.message {
             WM_HOTKEY if msg.wParam.0 as i32 == HOTKEY_ID => {
                 runtime().toggle_overlay_hidden();
                 ui_wake.request_repaint();
+            }
+            WM_HOTKEY if msg.wParam.0 as i32 == MOVE_HOTKEY_ID => {
+                runtime().begin_follow();
+                ui_wake.request_repaint();
+                if move_timer == 0 {
+                    move_timer = unsafe { SetTimer(None, 0, MOVE_POLL_MS, None) };
+                }
+            }
+            WM_TIMER if move_timer != 0 && msg.wParam.0 == move_timer => {
+                if !key_down(VK_F14) {
+                    unsafe {
+                        let _ = KillTimer(None, move_timer);
+                    }
+                    move_timer = 0;
+                    runtime().end_follow();
+                    ui_wake.request_repaint();
+                }
             }
             WM_PERS_REFRESH => service.refresh(),
             WM_TIMER => service.poll_capture(),

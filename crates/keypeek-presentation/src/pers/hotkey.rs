@@ -7,6 +7,8 @@ use std::str::FromStr;
 
 pub const VK_ESCAPE: u32 = 0x1B;
 pub const VK_F13: u32 = 0x7C;
+/// Moves the overlay to the mouse pointer; held, the overlay follows it.
+pub const VK_F14: u32 = 0x7D;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Hotkey {

@@ -5,18 +5,22 @@
 //! window calls directly because monitor rectangles are in physical pixels and
 //! monitors can have different scale factors.
 
+use keypeek_presentation::pers::placement::centered_on_pointer;
 use keypeek_presentation::pers::runtime::runtime;
 use windows::core::BOOL;
-use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
+    EnumDisplayMonitors, GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, ScreenToClient, HDC,
+    HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    SetWindowPos, ShowWindow, MONITORINFOF_PRIMARY, SWP_NOACTIVATE, SWP_NOZORDER, SW_SHOWNOACTIVATE,
+    GetCursorPos, SetWindowPos, ShowWindow, MONITORINFOF_PRIMARY, SWP_NOACTIVATE, SWP_NOZORDER,
+    SW_SHOWNOACTIVATE,
 };
 
 #[derive(Clone, Copy, Debug)]
 struct Monitor {
+    handle: HMONITOR,
     work: RECT,
     primary: bool,
 }
@@ -34,6 +38,7 @@ unsafe extern "system" fn collect(
     };
     if GetMonitorInfoW(monitor, &mut info).as_bool() {
         monitors.push(Monitor {
+            handle: monitor,
             work: info.rcWork,
             primary: info.dwFlags & MONITORINFOF_PRIMARY != 0,
         });
@@ -68,6 +73,13 @@ fn describe(index: usize, monitor: &Monitor) -> String {
     )
 }
 
+/// The mouse pointer in physical screen pixels.
+fn cursor() -> Option<POINT> {
+    let mut point = POINT::default();
+    unsafe { GetCursorPos(&mut point) }.ok()?;
+    Some(point)
+}
+
 pub struct MonitorPlacer {
     // As raw-window-handle gives it.
     hwnd: isize,
@@ -94,8 +106,48 @@ impl MonitorPlacer {
         })
     }
 
-    /// Call once per frame; moves the window when the chosen monitor changed.
-    pub fn sync(&mut self) {
+    /// Call once per frame; moves the window when the chosen monitor changed and the
+    /// overlay while it follows the pointer.
+    pub fn sync(&mut self, ctx: &egui::Context) {
+        let pointer = runtime().is_following().then(cursor).flatten();
+        if let Some(pointer) = pointer {
+            self.choose_monitor_at(pointer);
+        }
+        self.apply_monitor();
+        if let Some(pointer) = pointer {
+            self.follow(ctx, pointer);
+        }
+    }
+
+    fn hwnd(&self) -> HWND {
+        HWND(self.hwnd as *mut core::ffi::c_void)
+    }
+
+    fn choose_monitor_at(&self, pointer: POINT) {
+        let target = unsafe { MonitorFromPoint(pointer, MONITOR_DEFAULTTONEAREST) };
+        if target == unsafe { MonitorFromWindow(self.hwnd(), MONITOR_DEFAULTTONEAREST) } {
+            return;
+        }
+        if let Some(index) = monitors().iter().position(|m| m.handle == target) {
+            runtime().update_settings(|settings| settings.monitor = Some(index));
+        }
+    }
+
+    fn follow(&self, ctx: &egui::Context, mut pointer: POINT) {
+        if !unsafe { ScreenToClient(self.hwnd(), &mut pointer) }.as_bool() {
+            return;
+        }
+        let scale = ctx.pixels_per_point();
+        let screen = ctx.content_rect().size();
+        runtime().advance_follow(centered_on_pointer(
+            (pointer.x as f32 / scale, pointer.y as f32 / scale),
+            runtime().overlay_size().unwrap_or_default(),
+            (screen.x, screen.y),
+        ));
+        ctx.request_repaint();
+    }
+
+    fn apply_monitor(&mut self) {
         let wanted = runtime().monitor_choice();
         if wanted == self.applied {
             return;
@@ -108,7 +160,7 @@ impl MonitorPlacer {
         let Some(monitor) = all.get(index).or_else(|| all.first()) else {
             return;
         };
-        let hwnd = HWND(self.hwnd as *mut core::ffi::c_void);
+        let hwnd = self.hwnd();
         unsafe {
             // Leave the maximized state first, or the new size does not stick.
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
