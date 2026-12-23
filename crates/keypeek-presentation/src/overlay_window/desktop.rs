@@ -191,6 +191,8 @@ impl DesktopOverlayApp {
                 .draw_editor_window(ctx, keyboard, profile.as_ref());
         }
 
+        crate::pers::notice::draw(ctx, &self.core, self.get_anchor_params());
+
         if self.ui.settings_visible {
             self.draw_settings_window(ctx, host);
         }

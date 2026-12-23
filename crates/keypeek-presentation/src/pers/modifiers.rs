@@ -34,12 +34,9 @@ impl ModifierState {
         Self(bits)
     }
 
-    pub const fn is_empty(self) -> bool {
-        self.0 == 0
-    }
-
-    /// Names of everything that is on, in a fixed order; empty when nothing is.
-    pub fn summary(self) -> String {
+    /// Every key with whether it is on, always all of them and in the same order, so each
+    /// one keeps its place on screen.
+    pub fn cells(self) -> [(&'static str, bool); 5] {
         [
             (Self::CTRL, "Ctrl"),
             (Self::SHIFT, "Shift"),
@@ -47,11 +44,7 @@ impl ModifierState {
             (Self::WIN, "Win"),
             (Self::CAPS_LOCK, "Caps"),
         ]
-        .into_iter()
-        .filter(|(bit, _)| self.0 & bit != 0)
-        .map(|(_, name)| name)
-        .collect::<Vec<_>>()
-        .join(" ")
+        .map(|(bit, name)| (name, self.0 & bit != 0))
     }
 }
 
@@ -60,21 +53,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nothing_held_is_empty() {
-        let state = ModifierState::default();
-        assert!(state.is_empty());
-        assert_eq!(state.summary(), "");
-    }
-
-    #[test]
-    fn summary_lists_held_keys_in_order() {
+    fn cells_keep_their_order_whatever_is_held() {
+        let names = |state: ModifierState| state.cells().map(|(name, _)| name);
+        let none = ModifierState::default();
+        let some = ModifierState::new(false, true, false, true, false);
+        assert_eq!(names(none), ["Ctrl", "Shift", "Alt", "Win", "Caps"]);
+        assert_eq!(names(some), names(none));
+        assert_eq!(none.cells().map(|(_, on)| on), [false; 5]);
         assert_eq!(
-            ModifierState::new(true, true, false, false, false).summary(),
-            "Ctrl Shift"
-        );
-        assert_eq!(
-            ModifierState::new(false, false, true, true, true).summary(),
-            "Alt Win Caps"
+            some.cells().map(|(_, on)| on),
+            [false, true, false, true, false]
         );
     }
 
@@ -82,9 +70,6 @@ mod tests {
     fn bits_round_trip() {
         let state = ModifierState::new(true, false, true, false, true);
         assert_eq!(ModifierState::from_bits(state.bits()), state);
-        assert_eq!(
-            ModifierState::from_bits(0xFF).summary(),
-            "Ctrl Shift Alt Win Caps"
-        );
+        assert_eq!(ModifierState::from_bits(0xFF).bits(), 0b1_1111);
     }
 }

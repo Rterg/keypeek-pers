@@ -106,7 +106,7 @@ pub fn draw(ui: &mut egui::Ui, layer_names: &[String]) {
         ui.checkbox(&mut settings.show_ime, "Show Korean / English input state");
         ui.checkbox(
             &mut settings.show_modifiers,
-            "Show held modifiers and Caps Lock",
+            "Show modifier keys and Caps Lock",
         );
         ui.horizontal(|ui| {
             ui.checkbox(&mut settings.show_battery, "Show battery, warn at");

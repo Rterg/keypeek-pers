@@ -81,13 +81,25 @@ pub fn ime_chip(state: ImeState, korean_font: bool, colors: &StatusColors) -> Ch
     }
 }
 
-/// The modifier chip, or `None` while no modifier is held and Caps Lock is off.
-pub fn modifier_chip(state: ModifierState, colors: &StatusColors) -> Option<Chip> {
-    (!state.is_empty()).then(|| Chip {
-        text: state.summary(),
-        fill: colors.accent,
-        font: colors.font,
-    })
+/// One chip per modifier key, always all of them: lit while on, dimmed otherwise.
+pub fn modifier_chips(state: ModifierState, colors: &StatusColors) -> Vec<Chip> {
+    state
+        .cells()
+        .into_iter()
+        .map(|(name, on)| Chip {
+            text: name.to_string(),
+            fill: if on {
+                colors.accent
+            } else {
+                colors.base.gamma_multiply(0.6)
+            },
+            font: if on {
+                colors.font
+            } else {
+                colors.font.gamma_multiply(0.45)
+            },
+        })
+        .collect()
 }
 
 /// The battery chip, or `None` when no level is known. Left is the peripheral half,
@@ -151,27 +163,41 @@ fn paint_trackball(
     );
 }
 
+/// Paints one row per entry; the chips of a row share its width equally.
 fn paint_chips(
     painter: &egui::Painter,
     origin: egui::Pos2,
     unit: f32,
     overlay_width: f32,
-    chips: &[Chip],
+    rows: &[Vec<Chip>],
 ) {
-    let chip_size = egui::vec2(2.3 * unit, 0.46 * unit);
+    let height = 0.46 * unit;
     let gap = 0.1 * unit;
-    let left = origin.x + (overlay_width - chip_size.x) / 2.0;
-    for (index, chip) in chips.iter().enumerate() {
-        let top = origin.y + 0.25 * unit + index as f32 * (chip_size.y + gap);
-        let rect = egui::Rect::from_min_size(egui::pos2(left, top), chip_size);
-        painter.rect_filled(rect, 0.12 * unit, chip.fill);
-        painter.text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            &chip.text,
-            egui::FontId::proportional(0.24 * unit),
-            chip.font,
-        );
+    for (index, row) in rows.iter().enumerate() {
+        // A row of several chips uses more of the 3.5-unit gap between the halves.
+        let (row_width, spacing, font_size) = if row.len() > 1 {
+            (3.3 * unit, 0.06 * unit, 0.2 * unit)
+        } else {
+            (2.3 * unit, 0.0, 0.24 * unit)
+        };
+        let count = row.len().max(1) as f32;
+        let width = (row_width - spacing * (count - 1.0)) / count;
+        let left = origin.x + (overlay_width - row_width) / 2.0;
+        let top = origin.y + 0.25 * unit + index as f32 * (height + gap);
+        for (column, chip) in row.iter().enumerate() {
+            let rect = egui::Rect::from_min_size(
+                egui::pos2(left + column as f32 * (width + spacing), top),
+                egui::vec2(width, height),
+            );
+            painter.rect_filled(rect, 0.12 * unit, chip.fill);
+            painter.text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                &chip.text,
+                egui::FontId::proportional(font_size),
+                chip.font,
+            );
+        }
     }
 }
 
@@ -200,31 +226,24 @@ pub fn draw(
         );
     }
 
-    let mut chips: Vec<Chip> = Vec::new();
+    let mut rows: Vec<Vec<Chip>> = Vec::new();
     if pers.show_ime {
-        chips.push(ime_chip(
+        rows.push(vec![ime_chip(
             runtime.ime_state(),
             runtime.korean_font_available(),
             &colors,
-        ));
+        )]);
     }
     if pers.show_modifiers {
-        chips.extend(modifier_chip(runtime.modifier_state(), &colors));
+        rows.push(modifier_chips(runtime.modifier_state(), &colors));
     }
     if pers.show_battery {
-        chips.extend(battery_chip(
-            battery::levels(),
-            pers.battery_low_percent,
-            &colors,
-        ));
+        rows.extend(
+            battery_chip(battery::levels(), pers.battery_low_percent, &colors)
+                .map(|chip| vec![chip]),
+        );
     }
-    paint_chips(
-        painter,
-        overlay_rect.min,
-        unit,
-        overlay_rect.width(),
-        &chips,
-    );
+    paint_chips(painter, overlay_rect.min, unit, overlay_rect.width(), &rows);
 }
 
 #[cfg(test)]
@@ -247,11 +266,19 @@ mod tests {
     }
 
     #[test]
-    fn modifier_chip_appears_only_while_something_is_on() {
+    fn modifier_chips_are_always_there_and_light_up() {
         let colors = StatusColors::from_settings(&Settings::default());
-        assert!(modifier_chip(ModifierState::default(), &colors).is_none());
-        let chip = modifier_chip(ModifierState::new(true, false, true, false, false), &colors);
-        assert_eq!(chip.unwrap().text, "Ctrl Alt");
+        let idle = modifier_chips(ModifierState::default(), &colors);
+        let held = modifier_chips(
+            ModifierState::new(true, false, false, false, false),
+            &colors,
+        );
+        assert_eq!(idle.len(), 5);
+        assert_eq!(held.len(), 5);
+        assert_eq!(held[0].text, "Ctrl");
+        assert_eq!(held[0].fill, colors.accent);
+        assert_ne!(idle[0].fill, colors.accent);
+        assert_eq!(held[1].fill, idle[1].fill);
     }
 
     #[test]
