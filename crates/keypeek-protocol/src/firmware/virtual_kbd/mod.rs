@@ -639,6 +639,50 @@ mod tests {
         assert!(wait_for(&|| keyboard.layer_state() & 0b010 == 0));
     }
 
+    /// Always-on mode on the base layer: upstream's popup is not showing, yet each press
+    /// and each release must wake the UI, or the key highlight goes stale.
+    #[test]
+    fn key_events_on_the_base_layer_wake_an_always_on_overlay() {
+        use crate::application::Keyboard;
+        use crate::ui_wake::UiWake;
+        use keypeek_core::OverlayConfig;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::{Duration, Instant};
+
+        let protocol =
+            VirtualProtocol::new(VirtualKeyboardData::from_sources(KEYMAP, LAYOUT).unwrap());
+        let controller = protocol.controller();
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&wakes);
+        let keyboard = Keyboard::new(
+            Box::new(protocol),
+            LAYOUT_NAME.to_string(),
+            OverlayConfig {
+                timeout_ms: 2000,
+                activation_delay_ms: 0,
+                visible_layers: u32::MAX,
+            },
+            UiWake::new(Arc::new(move || {
+                counter.fetch_add(1, Ordering::SeqCst);
+            })),
+            Arc::new(ZmkKeyPresenter),
+        )
+        .unwrap();
+        assert!(!keyboard.overlay_is_visible(web_time::Instant::now()));
+
+        crate::pers::redraw::set_shown_without_popup(Arc::new(|| true));
+        for (step, pressed) in [true, false, true, false].into_iter().enumerate() {
+            controller.set_key(0, pressed);
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while wakes.load(Ordering::SeqCst) <= step && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(wakes.load(Ordering::SeqCst), step + 1);
+            assert_eq!(keyboard.is_key_pressed(0, 0), pressed);
+        }
+        crate::pers::redraw::set_shown_without_popup(Arc::new(|| false));
+    }
+
     #[test]
     fn repeated_press_is_ignored() {
         let (_protocol, events, controller) = connected();

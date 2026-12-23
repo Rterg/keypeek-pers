@@ -16,6 +16,9 @@ pub fn start_services(ui_wake: keypeek_protocol::UiWake) {
             ui_wake.request_repaint()
         }));
     }
+    keypeek_protocol::pers::redraw::set_shown_without_popup(std::sync::Arc::new(|| {
+        keypeek_presentation::pers::runtime::runtime().is_shown_without_popup()
+    }));
     #[cfg(target_os = "windows")]
     {
         hotkey_win::start(ui_wake.clone());

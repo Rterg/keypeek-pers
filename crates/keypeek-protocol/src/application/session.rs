@@ -89,7 +89,8 @@ impl KeyboardSession {
                         &alive_for_events,
                         event,
                         Instant::now(),
-                    ) {
+                    ) || crate::pers::redraw::on_every_event()
+                    {
                         ui_wake_events.request_repaint();
                     }
                     if is_disconnected {

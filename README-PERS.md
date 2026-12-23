@@ -87,6 +87,7 @@ git merge upstream/master    # pers 브랜치에서 실행
 | `crates/keypeek-protocol/src/protocols/mod.rs` | 가상 키보드용 연결 종류 추가, 배터리 패킷 가로채기 한 줄 |
 | `crates/keypeek-protocol/src/firmware/mod.rs` | 가상 키보드 등록 |
 | `crates/keypeek-protocol/src/firmware/zmk/driver.rs` | 연결 직후 배터리 값 요청 한 줄 |
+| `crates/keypeek-protocol/src/application/session.rs` | 상시 표시 중에는 키 신호마다 다시 그리기 한 줄 |
 | `crates/keypeek-protocol/src/lib.rs`, `crates/keypeek-presentation/src/lib.rs`, `crates/keypeek-desktop/src/lib.rs` | `pers` 모듈 선언 |
 | `crates/keypeek-presentation/src/overlay_window/desktop.rs` | 표시 판정, 위치, 투명도, 상태 표시 연결 |
 | `crates/keypeek-presentation/src/overlay_window/ui_settings.rs` | 설정 창에 패널 두 개 추가 |

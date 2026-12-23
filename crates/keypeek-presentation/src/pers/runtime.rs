@@ -6,7 +6,7 @@
 use super::hotkey::Hotkey;
 use super::ime::ImeState;
 use super::modifiers::ModifierState;
-use super::settings::PersSettings;
+use super::settings::{DisplayMode, PersSettings};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -104,6 +104,13 @@ impl PersRuntime {
 
     pub fn is_overlay_hidden(&self) -> bool {
         self.overlay_hidden.load(Ordering::Relaxed)
+    }
+
+    /// The overlay is on screen without upstream's layer popup, so every key and layer
+    /// event has to redraw it.
+    pub fn is_shown_without_popup(&self) -> bool {
+        !self.is_overlay_hidden()
+            && self.settings.lock().unwrap().display_mode == DisplayMode::AlwaysOn
     }
 
     pub fn set_overlay_hidden(&self, hidden: bool) {
@@ -243,6 +250,18 @@ mod tests {
             counter.fetch_add(1, Ordering::Relaxed);
         }));
         (runtime, calls)
+    }
+
+    #[test]
+    fn every_event_redraws_only_while_always_on_and_not_hidden() {
+        let runtime = PersRuntime::new(PersSettings::default(), None);
+        runtime.update_settings(|s| s.display_mode = DisplayMode::AlwaysOn);
+        assert!(runtime.is_shown_without_popup());
+        runtime.set_overlay_hidden(true);
+        assert!(!runtime.is_shown_without_popup());
+        runtime.set_overlay_hidden(false);
+        runtime.update_settings(|s| s.display_mode = DisplayMode::Popup);
+        assert!(!runtime.is_shown_without_popup());
     }
 
     #[test]
