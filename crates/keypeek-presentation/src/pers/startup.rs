@@ -30,6 +30,9 @@ pub fn startup_device_index(
         .position(|device| device.display_name() == last_device)
 }
 
+/// Development aid: keeps the settings window open after connecting at startup.
+const SHOW_SETTINGS_ENV: &str = "KEYPEEK_PERS_SHOW_SETTINGS";
+
 /// Connects the startup device, if there is one, and skips the settings window.
 pub fn autoconnect(app: &mut DesktopOverlayApp) {
     let settings = runtime().settings();
@@ -43,7 +46,7 @@ pub fn autoconnect(app: &mut DesktopOverlayApp) {
     if let Some(index) = index {
         app.core.connection_mgr.select_device(index);
         app.connect_from_ui();
-        app.core.ui.settings_visible = false;
+        app.core.ui.settings_visible = std::env::var_os(SHOW_SETTINGS_ENV).is_some();
     } else if settings.autoconnect && settings.last_device.is_some() {
         // The known keyboard is not there yet (asleep, still pairing). Stay out of the
         // way; the desktop app keeps scanning and connects when it appears.

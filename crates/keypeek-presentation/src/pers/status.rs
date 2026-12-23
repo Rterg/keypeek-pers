@@ -12,6 +12,7 @@ use super::settings::{PersSettings, TrackballMode};
 use crate::key_paint::to_egui_color;
 use crate::settings::Settings;
 use keypeek_protocol::pers::battery::{self, BatteryLevels};
+use keypeek_protocol::pers::trackball;
 use keypeek_protocol::Keyboard;
 
 /// Trackball mode in effect for a set of active layers.
@@ -30,6 +31,18 @@ pub fn trackball_mode_for(
         .find(|(mode, _)| *mode != TrackballMode::Pointer)
         .map(|(mode, layer)| (mode, Some(layer)))
         .unwrap_or((TrackballMode::Pointer, None))
+}
+
+/// Mode and label to show, given whether the slow-mode key is held.
+fn displayed_mode(mode: TrackballMode, slow: bool) -> (TrackballMode, String) {
+    match (mode, slow) {
+        (TrackballMode::Pointer, true) => (
+            TrackballMode::Precision,
+            TrackballMode::Precision.to_string(),
+        ),
+        (TrackballMode::Scroll, true) => (mode, "Slow scroll".to_string()),
+        _ => (mode, mode.to_string()),
+    }
 }
 
 fn trackball_icon(mode: TrackballMode) -> &'static str {
@@ -135,11 +148,15 @@ fn paint_trackball(
     colors: &StatusColors,
 ) {
     let (mode, layer) = trackball_mode_for(active_layers, pers);
+    let slow = trackball::state().is_some_and(|state| state.slow);
+    let (mode, label) = displayed_mode(mode, slow);
     let center = origin + egui::vec2(pers.trackball_position.0, pers.trackball_position.1) * unit;
     let radius = 0.72 * unit;
-    let fill = layer
-        .map(|layer| to_egui_color(upstream.theme.layer_color(layer)))
-        .unwrap_or(colors.base);
+    let fill = match layer {
+        _ if slow => colors.accent,
+        Some(layer) => to_egui_color(upstream.theme.layer_color(layer)),
+        None => colors.base,
+    };
 
     painter.circle(
         center,
@@ -157,7 +174,7 @@ fn paint_trackball(
     painter.text(
         center + egui::vec2(0.0, 0.36 * unit),
         egui::Align2::CENTER_CENTER,
-        mode.to_string(),
+        label,
         egui::FontId::proportional(0.2 * unit),
         colors.font,
     );
@@ -323,6 +340,22 @@ mod tests {
         )
         .unwrap();
         assert_eq!(half.text, "L --   R 64%");
+    }
+
+    #[test]
+    fn slow_key_changes_the_label() {
+        assert_eq!(
+            displayed_mode(TrackballMode::Pointer, false),
+            (TrackballMode::Pointer, TrackballMode::Pointer.to_string())
+        );
+        assert_eq!(
+            displayed_mode(TrackballMode::Pointer, true).0,
+            TrackballMode::Precision
+        );
+        assert_eq!(
+            displayed_mode(TrackballMode::Scroll, true),
+            (TrackballMode::Scroll, "Slow scroll".to_string())
+        );
     }
 
     #[test]

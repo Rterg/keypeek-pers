@@ -12,6 +12,8 @@
 | 표시 토글 단축키 | 전역 단축키로 오버레이를 숨기거나 다시 보인다. 기본값은 `F13`(키보드 펌웨어의 토글 키). 설정 창에서 단축키 칸을 누른 뒤 원하는 키를 누르면 바뀌고, 바꾼 값은 저장된다. |
 | 자동 연결 | 마지막으로 연결한 키보드를 기억해 시작할 때 바로 연결한다. 키보드가 아직 꺼져 있으면 5초마다 다시 찾아서, 켜지는 대로 연결한다. |
 | 트랙볼 모드 | 트랙볼 자리에 지금 모드(Pointer / Scroll / Precision)를 보여 준다. 레이어별 모드는 설정에서 정한다. 기본값은 레이어 1 = Scroll. |
+| 트랙볼 속도 | 설정 창의 **Trackball Speed**에서 포인터(CPI), 스크롤(%), 느린 모드(%) 속도를 바꾼다. 바로 적용되고 키보드에 저장된다. 트랙볼 모듈이 든 펌웨어에 연결했을 때만 보인다. |
+| 느린 모드 | 레이어 전환 키를 짧게 누르면 레이어가 바뀌고, 누르고 있으면 트랙볼이 느려진다. 누르는 동안 트랙볼 자리에 `Precision`(스크롤 레이어에서는 `Slow scroll`)이 나온다. |
 | 한/영 표시 | 지금 입력 중인 창의 한/영 상태를 `한` / `A`로 보여 준다. 게임처럼 상태를 알 수 없는 창에서는 `IME ?`로 나온다. |
 | 배터리 | 왼쪽과 오른쪽 반쪽의 배터리를 `L 87%  R 92%`로 보여 준다. 설정한 값 이하로 내려가면 빨간색이 된다. 값이 없으면 숨는다. |
 | 조합키 표시 | Ctrl, Shift, Alt, Win, Caps Lock 다섯 칸이 항상 같은 자리에 있고, 눌려 있거나 켜져 있는 칸만 파란색이 된다. |
@@ -38,6 +40,7 @@
 
 - KeyPeek용 모듈 두 개(`zmk-raw-hid`, `zmk-keypeek-layer-notifier`): 레이어와 키 눌림을 보낸다.
 - 배터리 모듈(`modules/keypeek-pers-battery`): 양쪽 배터리를 보낸다. 패킷 형식은 그 폴더의 README에 있다.
+- 트랙볼 모듈(`modules/keypeek-pers-trackball`): 트랙볼 속도를 조절하고, 느린 모드 키(`&to_slow`)를 제공한다.
 
 펌웨어를 올린 뒤에는 Windows에서 블루투스 페어링을 한 번 지우고 다시 연결해야 새 통신 채널이 열린다.
 
@@ -64,6 +67,7 @@ cargo test --workspace --exclude keypeek-web
 | `KEYPEEK_PERS_ZMK_CONFIG=<폴더>` | 가상 키보드가 읽을 ZMK config 폴더를 바꾼다. |
 | `KEYPEEK_PERS_VIRTUAL_LAYERS=2` | 연결 직후 켜 둘 레이어(비트마스크, 2 = 레이어 1). |
 | `KEYPEEK_PERS_VIRTUAL_BATTERY=92,15` | 연결 직후의 배터리 값(오른쪽, 왼쪽). |
+| `KEYPEEK_PERS_SHOW_SETTINGS=1` | 시작할 때 자동으로 연결해도 설정 창을 열어 둔다. |
 | `KEYPEEK_PERS_CONFIG=<파일>` | `pers.ini` 위치를 바꾼다. 실제 설정을 건드리지 않고 시험할 때 쓴다. |
 
 ## 설정 파일
@@ -85,9 +89,10 @@ git merge upstream/master    # pers 브랜치에서 실행
 
 | 원본 파일 | 고친 내용 |
 | --- | --- |
-| `crates/keypeek-protocol/src/protocols/mod.rs` | 가상 키보드용 연결 종류 추가, 배터리 패킷 가로채기 한 줄 |
+| `crates/keypeek-protocol/src/protocols/mod.rs` | 가상 키보드용 연결 종류 추가, 배터리·트랙볼 패킷 가로채기 한 줄 |
 | `crates/keypeek-protocol/src/firmware/mod.rs` | 가상 키보드 등록 |
-| `crates/keypeek-protocol/src/firmware/zmk/driver.rs` | 연결 직후 배터리 값 요청 한 줄 |
+| `crates/keypeek-protocol/src/firmware/zmk/driver.rs` | 연결 직후 배터리·트랙볼 값 요청 두 줄, 트랙볼 속도 전송 한 줄 |
+| `crates/keypeek-protocol/src/firmware/zmk/presenter.rs` | 느린 모드 키를 레이어 키 모양으로 표시 |
 | `crates/keypeek-protocol/src/application/session.rs` | 상시 표시 중에는 키 신호마다 다시 그리기 한 줄 |
 | `crates/keypeek-protocol/src/lib.rs`, `crates/keypeek-presentation/src/lib.rs`, `crates/keypeek-desktop/src/lib.rs` | `pers` 모듈 선언 |
 | `crates/keypeek-presentation/src/overlay_window/desktop.rs` | 표시 판정, 위치, 투명도, 상태 표시 연결 |

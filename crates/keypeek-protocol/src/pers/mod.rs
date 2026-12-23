@@ -2,3 +2,4 @@
 
 pub mod battery;
 pub mod redraw;
+pub mod trackball;

@@ -12,9 +12,9 @@ pub mod reconnect;
 pub fn start_services(ui_wake: keypeek_protocol::UiWake) {
     {
         let ui_wake = ui_wake.clone();
-        keypeek_protocol::pers::battery::set_on_change(std::sync::Arc::new(move || {
-            ui_wake.request_repaint()
-        }));
+        let repaint = std::sync::Arc::new(move || ui_wake.request_repaint());
+        keypeek_protocol::pers::battery::set_on_change(repaint.clone());
+        keypeek_protocol::pers::trackball::set_on_change(repaint);
     }
     keypeek_protocol::pers::redraw::set_shown_without_popup(std::sync::Arc::new(|| {
         keypeek_presentation::pers::runtime::runtime().is_shown_without_popup()

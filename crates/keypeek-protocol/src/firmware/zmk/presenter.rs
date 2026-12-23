@@ -12,7 +12,9 @@ impl KeyPresenter for ZmkKeyPresenter {
     fn present_key(&self, spec: &KeySpec, layer_names: &[String]) -> Option<LayoutKey> {
         match spec {
             KeySpec::Custom(binding) => {
-                if let Some(display_name) = &binding.name {
+                if let Some(spec) = crate::pers::trackball::legend_spec(binding) {
+                    StandardKeyPresenter.present_key(&spec, layer_names)
+                } else if let Some(display_name) = &binding.name {
                     Some(resolve_custom_named_key(
                         display_name,
                         binding.param1,

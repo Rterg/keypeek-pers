@@ -13,6 +13,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use crate::device_discovery::{DeviceDriverScanner, DiscoveredDevice, DiscoveryContext};
 use crate::firmware::zmk::{ZmkEditorProfile, ZmkKeyPresenter};
 use crate::firmware::FirmwareBundle;
+use crate::pers::trackball::{self, TrackballState};
 use crate::protocols::{
     ConnectionSpec, DeviceError, DeviceEvent, EventSubscription, KeyboardProtocol, StopSignal,
 };
@@ -33,6 +34,8 @@ const DEFAULT_CONFIG_DIR: &str = concat!(
 pub const INITIAL_LAYERS_ENV: &str = "KEYPEEK_PERS_VIRTUAL_LAYERS";
 /// Development aid: battery levels right after connecting, as `right,left` (e.g. `92,15`).
 pub const INITIAL_BATTERY_ENV: &str = "KEYPEEK_PERS_VIRTUAL_BATTERY";
+/// Same as the firmware's tapping term of the "layer / slow trackball" key.
+const SLOW_KEY_TAPPING_TERM: std::time::Duration = std::time::Duration::from_millis(200);
 const LAYOUT_NAME: &str = "Charybdis 4x6";
 pub const DRIVER_ID: &str = "virtual";
 
@@ -164,6 +167,8 @@ struct VirtualState {
     /// Momentary layer held by each pressed position.
     held_layers: Vec<Option<u8>>,
     pressed: Vec<bool>,
+    /// Held "layer / slow trackball" key: position, layer and time of the press.
+    slow_key: Option<(usize, u8, std::time::Instant)>,
     event_tx: Option<mpsc::Sender<DeviceEvent>>,
 }
 
@@ -175,6 +180,7 @@ impl VirtualState {
             active_layers: 0,
             held_layers: vec![None; key_count],
             pressed: vec![false; key_count],
+            slow_key: None,
             event_tx: None,
         }
     }
@@ -197,6 +203,25 @@ impl VirtualState {
         self.send_layers();
     }
 
+    /// Ends slow mode the way the firmware does: within the tapping term the layer switches.
+    fn finish_slow_key(&mut self) -> bool {
+        let Some((_, layer, pressed_at)) = self.slow_key.take() else {
+            return false;
+        };
+        Self::report_slow(false);
+        let tapped = pressed_at.elapsed() < SLOW_KEY_TAPPING_TERM;
+        if tapped {
+            self.active_layers = (1u32 << layer) & !1;
+        }
+        tapped
+    }
+
+    fn report_slow(slow: bool) {
+        if let Some(state) = trackball::state() {
+            trackball::set_state(TrackballState { slow, ..state });
+        }
+    }
+
     /// Applies a key transition the way the firmware would: reports the key event
     /// and runs layer behaviors bound to that position.
     fn set_key(&mut self, position: usize, pressed: bool) {
@@ -206,6 +231,13 @@ impl VirtualState {
         self.pressed[position] = pressed;
 
         let mut layers_changed = false;
+        let ends_slow_key = self.slow_key.is_some_and(|(held, _, pressed_at)| {
+            (!pressed && held == position)
+                || (pressed && pressed_at.elapsed() < SLOW_KEY_TAPPING_TERM)
+        });
+        if ends_slow_key {
+            layers_changed = self.finish_slow_key();
+        }
         if pressed {
             let binding = self
                 .data
@@ -227,6 +259,13 @@ impl VirtualState {
                     _ => None,
                 },
                 Some(KeySpec::LayerTap { layer, .. }) => Some(layer),
+                Some(KeySpec::Custom(binding)) => {
+                    if let Some(KeySpec::Layer { layer, .. }) = trackball::legend_spec(&binding) {
+                        self.slow_key = Some((position, layer, std::time::Instant::now()));
+                        Self::report_slow(true);
+                    }
+                    None
+                }
                 _ => None,
             };
             if let Some(layer) = hold_layer {
@@ -328,7 +367,7 @@ impl VirtualController {
         self.set_key(position, true);
         let controller = self.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(250));
+            std::thread::sleep(std::time::Duration::from_millis(120));
             controller.set_key(position, false);
         });
     }
@@ -384,6 +423,12 @@ impl KeyboardProtocol for VirtualProtocol {
             initial_battery.map(|(right, _): (u8, u8)| right),
             initial_battery.map(|(_, left)| left),
         );
+        trackball::reset();
+        trackball::set_state(TrackballState {
+            speeds: trackball::Speeds::default(),
+            slow: false,
+            sensor_cpi: 3200,
+        });
         *ACTIVE.lock().unwrap() = Some(Arc::clone(&self.state));
         Ok(EventSubscription::new(rx, StopSignal::new()))
     }
@@ -482,6 +527,54 @@ mod tests {
         let events = protocol.subscribe_events().unwrap();
         let controller = protocol.controller();
         (protocol, events, controller)
+    }
+
+    /// State of a keyboard whose key 1 is the "layer / slow trackball" key.
+    fn slow_key_state() -> VirtualState {
+        let keymap = KEYMAP
+            .replace("&to 1", "&to_slow 1")
+            .replace("&to 0", "&to_slow 0");
+        VirtualState::new(VirtualKeyboardData::from_sources(&keymap, LAYOUT).unwrap())
+    }
+
+    fn make_held_long(state: &mut VirtualState) {
+        state.slow_key.as_mut().unwrap().2 -= SLOW_KEY_TAPPING_TERM;
+    }
+
+    #[test]
+    fn tapping_the_slow_key_switches_the_layer_on_release() {
+        let mut state = slow_key_state();
+        state.set_key(1, true);
+        assert_eq!(state.active_layers, 0);
+        state.set_key(1, false);
+        assert_eq!(state.active_layers, 0b10);
+        state.set_key(1, true);
+        state.set_key(1, false);
+        assert_eq!(state.active_layers, 0);
+    }
+
+    #[test]
+    fn holding_the_slow_key_keeps_the_layer() {
+        let mut state = slow_key_state();
+        state.set_key(1, true);
+        make_held_long(&mut state);
+        // Another key, such as a mouse button, does not end slow mode.
+        state.set_key(0, true);
+        assert!(state.slow_key.is_some());
+        state.set_key(0, false);
+        state.set_key(1, false);
+        assert_eq!(state.active_layers, 0);
+        assert!(state.slow_key.is_none());
+    }
+
+    #[test]
+    fn typing_right_after_the_slow_key_uses_the_new_layer() {
+        let mut state = slow_key_state();
+        state.set_key(1, true);
+        state.set_key(0, true);
+        assert_eq!(state.active_layers, 0b10);
+        state.set_key(1, false);
+        assert_eq!(state.active_layers, 0b10);
     }
 
     fn drain(events: &EventSubscription) -> Vec<DeviceEvent> {

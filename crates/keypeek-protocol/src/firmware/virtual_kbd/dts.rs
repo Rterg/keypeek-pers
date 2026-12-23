@@ -7,7 +7,7 @@
 use super::zmk_keys;
 use keypeek_core::geometry::flattened_top_left_after_center_rotation;
 use keypeek_core::{
-    BluetoothAction, CustomBinding, CustomKind, HidKey, Key, KeySpec, LayerActivation,
+    BluetoothAction, CustomBinding, CustomKind, CustomParam, HidKey, Key, KeySpec, LayerActivation,
     LightingAction, Modifiers, MouseAction, MouseButton, OutputTarget, PowerAction, RgbAction,
 };
 
@@ -237,6 +237,15 @@ pub fn parse_binding(binding: &str) -> KeySpec {
         "to" => layer(0).map(|layer| KeySpec::Layer {
             layer,
             activation: LayerActivation::To,
+        }),
+        "to_slow" => layer(0).map(|layer| {
+            KeySpec::Custom(CustomBinding {
+                kind: CustomKind::User,
+                id: 0,
+                name: Some(crate::pers::trackball::SLOW_LAYER_KEY.to_string()),
+                param1: Some(CustomParam::Layer(layer)),
+                param2: None,
+            })
         }),
         "tog" => layer(0).map(|layer| KeySpec::Layer {
             layer,

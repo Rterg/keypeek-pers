@@ -246,6 +246,7 @@ impl ZmkProtocol {
             Duration::from_secs(8),
         )?;
         crate::pers::battery::request_levels(hid_transport.as_mut());
+        crate::pers::trackball::request_state(hid_transport.as_mut());
 
         let (event_tx, event_rx) = mpsc::channel();
         let stop_signal = StopSignal::new();
@@ -253,6 +254,7 @@ impl ZmkProtocol {
         std::thread::spawn(move || {
             pump_hid_reader(
                 || {
+                    crate::pers::trackball::flush(hid_transport.as_mut());
                     hid_transport
                         .read_input_report(Duration::from_millis(200))
                         .map_err(|e| e.to_string())

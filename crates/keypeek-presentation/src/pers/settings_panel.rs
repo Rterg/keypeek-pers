@@ -3,6 +3,7 @@
 use super::runtime::runtime;
 use super::settings::{DisplayMode, TrackballMode};
 use crate::ui_widgets::titled_group;
+use keypeek_protocol::pers::trackball::{self, Speeds};
 
 /// `layer_names` are the connected keyboard's layers; empty when nothing is connected.
 pub fn draw(ui: &mut egui::Ui, layer_names: &[String]) {
@@ -146,6 +147,8 @@ pub fn draw(ui: &mut egui::Ui, layer_names: &[String]) {
         }
     });
 
+    draw_trackball_speed(ui);
+
     runtime.update_settings(|current| {
         current.display_mode = settings.display_mode;
         current.autoconnect = settings.autoconnect;
@@ -163,4 +166,54 @@ pub fn draw(ui: &mut egui::Ui, layer_names: &[String]) {
         current.battery_low_percent = settings.battery_low_percent;
         current.trackball_modes = settings.trackball_modes.clone();
     });
+}
+
+/// Speeds stored on the keyboard. Hidden while the connected keyboard has no trackball module.
+fn draw_trackball_speed(ui: &mut egui::Ui) {
+    let Some(state) = trackball::state() else {
+        return;
+    };
+    let mut speeds = state.speeds;
+    titled_group(ui, "Trackball Speed", |ui| {
+        egui::Grid::new("pers_trackball_speed_grid")
+            .num_columns(2)
+            .striped(true)
+            .spacing([20.0, 10.0])
+            .show(ui, |ui| {
+                ui.label("Pointer");
+                ui.add(
+                    egui::Slider::new(
+                        &mut speeds.pointer_cpi,
+                        trackball::POINTER_CPI_MIN..=state.sensor_cpi,
+                    )
+                    .step_by(50.0)
+                    .suffix(" CPI"),
+                );
+                ui.end_row();
+
+                ui.label("Scroll");
+                ui.add(
+                    egui::Slider::new(&mut speeds.scroll_percent, trackball::SCROLL_PERCENT)
+                        .step_by(5.0)
+                        .suffix(" %"),
+                );
+                ui.end_row();
+
+                ui.label("Slow mode");
+                ui.add(
+                    egui::Slider::new(&mut speeds.slow_percent, trackball::SLOW_PERCENT)
+                        .step_by(5.0)
+                        .suffix(" %"),
+                )
+                .on_hover_text("Speed while the layer key is held, relative to the normal speed");
+                ui.end_row();
+            });
+        ui.horizontal(|ui| {
+            if ui.button("Reset to defaults").clicked() {
+                speeds = Speeds::default();
+            }
+            ui.weak("Stored on the keyboard");
+        });
+    });
+    trackball::set_speeds(speeds);
 }
