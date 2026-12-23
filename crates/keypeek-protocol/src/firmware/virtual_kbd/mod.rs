@@ -427,7 +427,7 @@ impl KeyboardProtocol for VirtualProtocol {
         trackball::set_state(TrackballState {
             speeds: trackball::Speeds::default(),
             slow: false,
-            sensor_cpi: 3200,
+            sensor_cpi: 1600,
         });
         *ACTIVE.lock().unwrap() = Some(Arc::clone(&self.state));
         Ok(EventSubscription::new(rx, StopSignal::new()))
