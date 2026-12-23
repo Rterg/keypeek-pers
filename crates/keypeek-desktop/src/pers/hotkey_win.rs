@@ -6,7 +6,9 @@
 
 use std::sync::Arc;
 
-use keypeek_presentation::pers::hotkey::{is_modifier_vk, Hotkey, VK_ESCAPE};
+use keypeek_presentation::pers::hotkey::{
+    is_modifier_vk, is_stuck_after_press_vk, Hotkey, VK_ESCAPE,
+};
 use keypeek_presentation::pers::runtime::runtime;
 use keypeek_protocol::UiWake;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
@@ -39,9 +41,11 @@ fn key_down(vk: u32) -> bool {
     (unsafe { GetAsyncKeyState(vk as i32) } as u16) & 0x8000 != 0
 }
 
-/// The non-modifier key currently held, if any. Mouse buttons (below 0x08) are skipped.
+/// The non-modifier key currently held, if any. Mouse buttons (below 0x08) are skipped,
+/// and so are Han/Eng and Hanja, which would look held forever.
 fn pressed_key() -> Option<u32> {
-    (0x08..=0xFEu32).find(|vk| !is_modifier_vk(*vk) && key_down(*vk))
+    (0x08..=0xFEu32)
+        .find(|vk| !is_modifier_vk(*vk) && !is_stuck_after_press_vk(*vk) && key_down(*vk))
 }
 
 struct Service {

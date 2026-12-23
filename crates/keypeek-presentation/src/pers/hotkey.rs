@@ -42,6 +42,12 @@ pub fn is_modifier_vk(vk: u32) -> bool {
     matches!(vk, 0x10..=0x12 | 0x5B | 0x5C | 0xA0..=0xA5)
 }
 
+/// Han/Eng and Hanja. Sent as the HID keys LANG1/LANG2, Windows gets no release for them,
+/// so they read as held from the first press on. A hotkey capture must ignore them.
+pub fn is_stuck_after_press_vk(vk: u32) -> bool {
+    matches!(vk, 0x15 | 0x19)
+}
+
 const NAMED_KEYS: &[(u32, &str)] = &[
     (0x08, "Backspace"),
     (0x09, "Tab"),
@@ -166,6 +172,14 @@ impl FromStr for Hotkey {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn han_eng_and_hanja_do_not_block_a_capture() {
+        assert!(is_stuck_after_press_vk(0x15));
+        assert!(is_stuck_after_press_vk(0x19));
+        assert!(!is_stuck_after_press_vk(VK_F13));
+        assert!(!is_stuck_after_press_vk(VK_ESCAPE));
+    }
 
     #[test]
     fn default_is_f13() {
