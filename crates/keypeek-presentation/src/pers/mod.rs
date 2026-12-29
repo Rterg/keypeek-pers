@@ -5,6 +5,8 @@ pub mod hotkey;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ime;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod indicators;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod modifiers;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod notice;

@@ -35,14 +35,15 @@ impl ModifierState {
     }
 
     /// Every key with whether it is on, always all of them and in the same order, so each
-    /// one keeps its place on screen.
+    /// one keeps its place on screen. Top to bottom as on the keyboard: Caps Lock, Shift and
+    /// Ctrl below each other on the left edge, then the thumb keys.
     pub fn cells(self) -> [(&'static str, bool); 5] {
         [
-            (Self::CTRL, "Ctrl"),
+            (Self::CAPS_LOCK, "Caps"),
             (Self::SHIFT, "Shift"),
+            (Self::CTRL, "Ctrl"),
             (Self::ALT, "Alt"),
             (Self::WIN, "Win"),
-            (Self::CAPS_LOCK, "Caps"),
         ]
         .map(|(bit, name)| (name, self.0 & bit != 0))
     }
@@ -57,12 +58,12 @@ mod tests {
         let names = |state: ModifierState| state.cells().map(|(name, _)| name);
         let none = ModifierState::default();
         let some = ModifierState::new(false, true, false, true, false);
-        assert_eq!(names(none), ["Ctrl", "Shift", "Alt", "Win", "Caps"]);
+        assert_eq!(names(none), ["Caps", "Shift", "Ctrl", "Alt", "Win"]);
         assert_eq!(names(some), names(none));
         assert_eq!(none.cells().map(|(_, on)| on), [false; 5]);
         assert_eq!(
             some.cells().map(|(_, on)| on),
-            [false, true, false, true, false]
+            [false, true, false, false, true]
         );
     }
 
