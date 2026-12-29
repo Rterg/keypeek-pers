@@ -203,7 +203,8 @@ impl VirtualState {
         self.send_layers();
     }
 
-    /// Ends slow mode the way the firmware does: within the tapping term the layer switches.
+    /// Ends slow mode the way the firmware does: within the tapping term the layer switches,
+    /// while layers whose key is still held stay on.
     fn finish_slow_key(&mut self) -> bool {
         let Some((_, layer, pressed_at)) = self.slow_key.take() else {
             return false;
@@ -211,7 +212,12 @@ impl VirtualState {
         Self::report_slow(false);
         let tapped = pressed_at.elapsed() < SLOW_KEY_TAPPING_TERM;
         if tapped {
-            self.active_layers = (1u32 << layer) & !1;
+            let held = self
+                .held_layers
+                .iter()
+                .flatten()
+                .fold(0u32, |mask, held| mask | (1 << held));
+            self.active_layers = (held | (1u32 << layer)) & !1;
         }
         tapped
     }
@@ -427,7 +433,7 @@ impl KeyboardProtocol for VirtualProtocol {
         trackball::set_state(TrackballState {
             speeds: trackball::Speeds::default(),
             slow: false,
-            sensor_cpi: 1600,
+            sensor_cpi: 3200,
         });
         *ACTIVE.lock().unwrap() = Some(Arc::clone(&self.state));
         Ok(EventSubscription::new(rx, StopSignal::new()))
@@ -574,6 +580,19 @@ mod tests {
         state.set_key(0, true);
         assert_eq!(state.active_layers, 0b10);
         state.set_key(1, false);
+        assert_eq!(state.active_layers, 0b10);
+    }
+
+    #[test]
+    fn switching_the_layer_keeps_a_held_layer_on_top() {
+        let mut state = slow_key_state();
+        state.set_key(2, true); // hold layer 2
+        for expected in [0b110, 0b100, 0b110] {
+            state.set_key(1, true);
+            state.set_key(1, false);
+            assert_eq!(state.active_layers, expected);
+        }
+        state.set_key(2, false);
         assert_eq!(state.active_layers, 0b10);
     }
 
