@@ -3,7 +3,7 @@
 //!
 //! State is shown by position and shape, never by hue or a bright fill, so the overlay
 //! stays quiet on top of a game and matches the keys: whatever is on gets a key-colored
-//! plate with a thin outline and larger text, and a low battery is hatched. Everything is
+//! plate with a thin outline, and a low battery is hatched. Everything is
 //! symmetric around the middle of the gap.
 //!
 //! Positions are in key units; `gap_top` is the top of the overlay, in the middle of the gap.
@@ -19,6 +19,8 @@ const ROW_PITCH: f32 = 0.66;
 const ROW_HEIGHT: f32 = 0.56;
 /// Width shared by the language switch and the modifiers.
 const COLUMN_WIDTH: f32 = 1.6;
+/// Text size of the key legends. The same whether something is on or off.
+const LABEL_SIZE: f32 = 0.25;
 /// Distance of the battery symbols from the middle, towards the half they belong to.
 const BATTERY_OFFSET: f32 = 1.28;
 
@@ -147,19 +149,19 @@ impl Indicators<'_> {
         let side = ime_side(state);
         if side.is_none() {
             self.dashed_outline(track, palette.dim);
-            self.text(track.center(), "?", 0.24, palette.font);
+            self.text(track.center(), "?", LABEL_SIZE, palette.font);
         }
         let half = COLUMN_WIDTH / 2.0;
         let labels = ["A", if korean_font { "한" } else { "KO" }];
         for (index, label) in labels.into_iter().enumerate() {
             let slot = self.rect((index as f32 - 0.5) * half, TOP_ROW, half, ROW_HEIGHT);
-            let (size, color) = if side == Some(index) {
+            let color = if side == Some(index) {
                 self.active_plate(slot, 0.1);
-                (0.32, palette.font)
+                palette.font
             } else {
-                (0.2, palette.dim)
+                palette.dim
             };
-            self.text(slot.center(), label, size, color);
+            self.text(slot.center(), label, LABEL_SIZE, color);
         }
     }
 
@@ -169,14 +171,14 @@ impl Indicators<'_> {
         for (row, (name, on)) in state.cells().into_iter().enumerate() {
             let y = TOP_ROW + ROW_PITCH * (row + 1) as f32;
             let plate = self.rect(0.0, y, COLUMN_WIDTH, ROW_HEIGHT);
-            let (size, color) = if on {
+            let color = if on {
                 self.active_plate(plate, 0.1);
-                (0.3, palette.font)
+                palette.font
             } else {
                 self.fill(plate, 0.1, palette.backing);
-                (0.22, palette.dim)
+                palette.dim
             };
-            self.text(plate.center(), name, size, color);
+            self.text(plate.center(), name, LABEL_SIZE, color);
         }
     }
 
