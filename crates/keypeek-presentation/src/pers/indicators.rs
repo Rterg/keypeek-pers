@@ -1,9 +1,10 @@
 //! The indicators in the gap between the two halves: input language, battery and
 //! modifier keys.
 //!
-//! State is shown by position and shape, never by hue, so the overlay stays quiet on top
-//! of a game: a held modifier slides sideways and turns into a light plate, the language
-//! plate sits on the left or the right, a low battery is hatched.
+//! State is shown by position and shape, never by hue or a bright fill, so the overlay
+//! stays quiet on top of a game and matches the keys: whatever is on gets a key-colored
+//! plate with a thin outline and larger text, and a low battery is hatched. Everything is
+//! symmetric around the middle of the gap.
 //!
 //! Positions are in key units; `gap_top` is the top of the overlay, in the middle of the gap.
 
@@ -11,14 +12,15 @@ use super::ime::ImeState;
 use super::modifiers::ModifierState;
 use keypeek_protocol::pers::battery::BatteryLevels;
 
-/// Height of the first key row's center. The rows below follow the keyboard's rows.
+/// Center of the first row, level with the first key row.
 const TOP_ROW: f32 = 0.6;
-/// Width shared by the language switch and the modifier column.
-const COLUMN_WIDTH: f32 = 1.3;
-/// How far a modifier slides to the right while it is on.
-const SLIDE: f32 = 0.3;
+/// Distance between the rows, leaving about the same gap as between keys.
+const ROW_PITCH: f32 = 0.66;
+const ROW_HEIGHT: f32 = 0.56;
+/// Width shared by the language switch and the modifiers.
+const COLUMN_WIDTH: f32 = 1.6;
 /// Distance of the battery symbols from the middle, towards the half they belong to.
-const BATTERY_OFFSET: f32 = 1.2;
+const BATTERY_OFFSET: f32 = 1.28;
 
 /// Neutral shades derived from the theme's base layer and font.
 #[derive(Clone, Copy)]
@@ -28,9 +30,8 @@ pub struct Palette {
     plate: egui::Color32,
     font: egui::Color32,
     dim: egui::Color32,
-    /// Light plate and dark text, like the strips of a pressed key.
-    lit: egui::Color32,
-    lit_font: egui::Color32,
+    /// Outline of whatever is on.
+    line: egui::Color32,
 }
 
 impl Palette {
@@ -40,8 +41,7 @@ impl Palette {
             plate: base,
             font,
             dim: font.gamma_multiply(0.7),
-            lit: base.lerp_to_gamma(egui::Color32::WHITE, 0.8),
-            lit_font: base.lerp_to_gamma(egui::Color32::BLACK, 0.8),
+            line: base.lerp_to_gamma(egui::Color32::WHITE, 0.8),
         }
     }
 }
@@ -63,19 +63,15 @@ fn ime_side(state: ImeState) -> Option<usize> {
     }
 }
 
-/// Left edge of a modifier plate, relative to the middle of the gap.
-fn modifier_left(on: bool) -> f32 {
-    -COLUMN_WIDTH / 2.0 + if on { SLIDE } else { 0.0 }
-}
-
 fn is_low(level: u8, low_percent: u8) -> bool {
     level <= low_percent
 }
 
 impl Indicators<'_> {
-    fn rect(&self, left: f32, center_y: f32, width: f32, height: f32) -> egui::Rect {
-        egui::Rect::from_min_size(
-            self.gap_top + egui::vec2(left, center_y - height / 2.0) * self.unit,
+    /// A rectangle centered at `x`, `y`, measured from the top middle of the gap.
+    fn rect(&self, x: f32, y: f32, width: f32, height: f32) -> egui::Rect {
+        egui::Rect::from_center_size(
+            self.gap_top + egui::vec2(x, y) * self.unit,
             egui::vec2(width, height) * self.unit,
         )
     }
@@ -90,15 +86,8 @@ impl Indicators<'_> {
         );
     }
 
-    /// A light plate. The dark edge keeps its shape visible on a bright background.
-    fn lit_plate(&self, rect: egui::Rect, radius: f32) {
-        self.painter.rect(
-            rect,
-            radius * self.unit,
-            self.palette.lit,
-            egui::Stroke::new(0.03 * self.unit, self.palette.lit_font),
-            egui::StrokeKind::Outside,
-        );
+    fn fill(&self, rect: egui::Rect, radius: f32, color: egui::Color32) {
+        self.painter.rect_filled(rect, radius * self.unit, color);
     }
 
     fn outline(&self, rect: egui::Rect, radius: f32, color: egui::Color32) {
@@ -108,6 +97,12 @@ impl Indicators<'_> {
             egui::Stroke::new(0.03 * self.unit, color),
             egui::StrokeKind::Inside,
         );
+    }
+
+    /// How everything that is on looks: like a key, with an outline.
+    fn active_plate(&self, rect: egui::Rect, radius: f32) {
+        self.fill(rect, radius, self.palette.plate);
+        self.outline(rect, radius, self.palette.line);
     }
 
     fn dashed_outline(&self, rect: egui::Rect, color: egui::Color32) {
@@ -147,25 +142,19 @@ impl Indicators<'_> {
     /// A two-way switch: the plate is on "A" or on "한". Unknown: no plate, dashed outline.
     pub fn ime(&self, state: ImeState, korean_font: bool) {
         let palette = self.palette;
-        let track = self.rect(-COLUMN_WIDTH / 2.0, TOP_ROW, COLUMN_WIDTH, 0.56);
-        self.painter
-            .rect_filled(track, 0.1 * self.unit, palette.backing);
+        let track = self.rect(0.0, TOP_ROW, COLUMN_WIDTH, ROW_HEIGHT);
+        self.fill(track, 0.1, palette.backing);
         let side = ime_side(state);
         if side.is_none() {
             self.dashed_outline(track, palette.dim);
             self.text(track.center(), "?", 0.24, palette.font);
         }
+        let half = COLUMN_WIDTH / 2.0;
         let labels = ["A", if korean_font { "한" } else { "KO" }];
         for (index, label) in labels.into_iter().enumerate() {
-            let half = COLUMN_WIDTH / 2.0;
-            let slot = self.rect((index as f32 - 1.0) * half, TOP_ROW, half, 0.56);
-            let active = side == Some(index);
-            if active {
-                self.painter
-                    .rect_filled(slot, 0.1 * self.unit, palette.plate);
-                self.outline(slot, 0.1, palette.lit);
-            }
-            let (size, color) = if active {
+            let slot = self.rect((index as f32 - 0.5) * half, TOP_ROW, half, ROW_HEIGHT);
+            let (size, color) = if side == Some(index) {
+                self.active_plate(slot, 0.1);
                 (0.32, palette.font)
             } else {
                 (0.2, palette.dim)
@@ -174,25 +163,20 @@ impl Indicators<'_> {
         }
     }
 
-    /// One modifier per keyboard row, below the language switch.
+    /// The modifiers below the language switch. Each keeps its place whether it is on or not.
     pub fn modifiers(&self, state: ModifierState) {
         let palette = self.palette;
-        let width = COLUMN_WIDTH - SLIDE;
         for (row, (name, on)) in state.cells().into_iter().enumerate() {
-            let y = TOP_ROW + 1.0 + row as f32;
-            let plate = self.rect(modifier_left(on), y, width, 0.56);
-            let (font, size) = if on {
-                // Marks the place the plate has left.
-                let bar = self.rect(modifier_left(false), y, 0.1, 0.56);
-                self.lit_plate(bar, 0.05);
-                self.lit_plate(plate, 0.1);
-                (palette.lit_font, 0.3)
+            let y = TOP_ROW + ROW_PITCH * (row + 1) as f32;
+            let plate = self.rect(0.0, y, COLUMN_WIDTH, ROW_HEIGHT);
+            let (size, color) = if on {
+                self.active_plate(plate, 0.1);
+                (0.3, palette.font)
             } else {
-                self.painter
-                    .rect_filled(plate, 0.1 * self.unit, palette.backing);
-                (palette.dim, 0.22)
+                self.fill(plate, 0.1, palette.backing);
+                (0.22, palette.dim)
             };
-            self.text(plate.center(), name, size, font);
+            self.text(plate.center(), name, size, color);
         }
     }
 
@@ -201,55 +185,51 @@ impl Indicators<'_> {
         if levels.is_empty() {
             return;
         }
-        self.battery_symbol(-BATTERY_OFFSET, levels.peripheral, low_percent);
-        self.battery_symbol(BATTERY_OFFSET, levels.central, low_percent);
+        self.battery_symbol(-1.0, levels.peripheral, low_percent);
+        self.battery_symbol(1.0, levels.central, low_percent);
     }
 
-    fn battery_symbol(&self, center_x: f32, level: Option<u8>, low_percent: u8) {
+    /// `side` is -1 for the left half and 1 for the right one. The two symbols mirror each
+    /// other: the tip points outwards and the charge fills from the inner end.
+    fn battery_symbol(&self, side: f32, level: Option<u8>, low_percent: u8) {
         const WIDTH: f32 = 0.66;
         const HEIGHT: f32 = 0.32;
+        const BORDER: f32 = 0.065;
         let palette = self.palette;
+        let x = side * BATTERY_OFFSET;
         let y = TOP_ROW - 0.12;
-        let left = center_x - WIDTH / 2.0;
-        let body = self.rect(left, y, WIDTH, HEIGHT);
-        let label = self.rect(left - 0.03, TOP_ROW + 0.2, WIDTH + 0.06, 0.26);
+        let body = self.rect(x, y, WIDTH, HEIGHT);
+        let label = self.rect(x, TOP_ROW + 0.2, WIDTH + 0.06, 0.26);
 
-        self.painter
-            .rect_filled(body, 0.08 * self.unit, palette.plate);
+        self.fill(body, 0.08, palette.plate);
         let Some(level) = level else {
             self.dashed_outline(body, palette.dim);
-            self.painter
-                .rect_filled(label, 0.06 * self.unit, palette.plate);
+            self.fill(label, 0.06, palette.plate);
             self.text(label.center(), "--", 0.2, palette.dim);
             return;
         };
 
         let low = is_low(level, low_percent);
-        let line = if low { palette.lit } else { palette.dim };
+        let line = if low { palette.line } else { palette.dim };
         self.outline(body, 0.08, line);
-        self.painter.rect_filled(
-            self.rect(left + WIDTH + 0.02, y, 0.05, 0.14),
-            0.02 * self.unit,
-            line,
-        );
-        let inner = body.shrink(0.065 * self.unit);
+        let tip = self.rect(x + side * (WIDTH / 2.0 + 0.045), y, 0.05, 0.14);
+        self.fill(tip, 0.02, line);
         if low {
             // The whole symbol is striped: the few percent left would be too small to see.
-            self.hatching(inner, palette.lit);
-            self.lit_plate(label, 0.06);
-            self.text(
-                label.center(),
-                &format!("! {level}%"),
-                0.21,
-                palette.lit_font,
-            );
+            self.hatching(body.shrink(BORDER * self.unit), palette.line);
+            self.active_plate(label, 0.06);
+            self.text(label.center(), &format!("! {level}%"), 0.2, palette.font);
         } else {
-            let mut fill = inner;
-            fill.set_width(inner.width() * f32::from(level.min(100)) / 100.0);
-            self.painter
-                .rect_filled(fill, 0.03 * self.unit, palette.font.gamma_multiply(0.8));
-            self.painter
-                .rect_filled(label, 0.06 * self.unit, palette.plate);
+            let full = WIDTH - 2.0 * BORDER;
+            let width = full * f32::from(level.min(100)) / 100.0;
+            let charge = self.rect(
+                x - side * (full - width) / 2.0,
+                y,
+                width,
+                HEIGHT - 2.0 * BORDER,
+            );
+            self.fill(charge, 0.03, palette.font.gamma_multiply(0.8));
+            self.fill(label, 0.06, palette.plate);
             self.text(label.center(), &format!("{level}%"), 0.2, palette.font);
         }
     }
@@ -267,13 +247,6 @@ mod tests {
     }
 
     #[test]
-    fn a_held_modifier_moves_but_stays_in_the_column() {
-        assert!(modifier_left(true) > modifier_left(false));
-        let right = modifier_left(true) + COLUMN_WIDTH - SLIDE;
-        assert!((right - COLUMN_WIDTH / 2.0).abs() < 1e-6);
-    }
-
-    #[test]
     fn each_half_is_low_on_its_own() {
         assert!(is_low(20, 20));
         assert!(!is_low(21, 20));
@@ -283,7 +256,7 @@ mod tests {
     fn a_grey_theme_stays_grey() {
         let base = egui::Color32::from_rgba_premultiplied(83, 83, 83, 239);
         let p = Palette::new(base, egui::Color32::WHITE);
-        for c in [p.backing, p.plate, p.font, p.dim, p.lit, p.lit_font] {
+        for c in [p.backing, p.plate, p.font, p.dim, p.line] {
             assert!(c.r() == c.g() && c.g() == c.b(), "{c:?}");
         }
     }
